@@ -15,8 +15,13 @@ namespace GifMaker
         private ComboBox _fpsBox;
         private NumericUpDown _durationBox;
         private ComboBox _soundBox;
+        private ComboBox _scaleBox;
+        private ComboBox _colorBox;
         private TextBox _outputBox;
+        private TextBox _trayIconBox;
+        private Panel _advancedPanel;
         private Label _status;
+        private string _keyBuffer = "";
 
         public bool Saved { get; private set; }
 
@@ -33,7 +38,7 @@ namespace GifMaker
             MinimizeBox = false;
             ShowInTaskbar = false;
             TopMost = true;
-            ClientSize = new Size(520, 390);
+            ClientSize = new Size(520, 430);
 
             Label lblHotkey = new Label();
             lblHotkey.Text = "Record hotkey:";
@@ -111,15 +116,46 @@ namespace GifMaker
             lblDurHint.Height = 20;
             lblDurHint.ForeColor = Color.DimGray;
 
+            Label lblScale = new Label();
+            lblScale.Text = "GIF size/quality:";
+            lblScale.Left = 12;
+            lblScale.Top = 205;
+            lblScale.Width = 130;
+
+            _scaleBox = new ComboBox();
+            _scaleBox.Left = 150;
+            _scaleBox.Top = 202;
+            _scaleBox.Width = 120;
+            _scaleBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _scaleBox.Items.Add("100% (default)");
+            _scaleBox.Items.Add("75%");
+            _scaleBox.Items.Add("50% (smaller)");
+            SelectScale(_settings.CaptureScalePercent);
+
+            Label lblColor = new Label();
+            lblColor.Text = "Colors:";
+            lblColor.Left = 285;
+            lblColor.Top = 205;
+            lblColor.Width = 45;
+
+            _colorBox = new ComboBox();
+            _colorBox.Left = 330;
+            _colorBox.Top = 202;
+            _colorBox.Width = 120;
+            _colorBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _colorBox.Items.Add("Full (default)");
+            _colorBox.Items.Add("Reduced");
+            SelectColorMode(_settings.ColorMode);
+
             Label lblSound = new Label();
             lblSound.Text = "Notification sound:";
             lblSound.Left = 12;
-            lblSound.Top = 205;
+            lblSound.Top = 240;
             lblSound.Width = 130;
 
             _soundBox = new ComboBox();
             _soundBox.Left = 150;
-            _soundBox.Top = 202;
+            _soundBox.Top = 237;
             _soundBox.Width = 140;
             _soundBox.DropDownStyle = ComboBoxStyle.DropDownList;
             _soundBox.Items.Add("None");
@@ -132,7 +168,7 @@ namespace GifMaker
             Button btnTestSound = new Button();
             btnTestSound.Text = "Test";
             btnTestSound.Left = 300;
-            btnTestSound.Top = 201;
+            btnTestSound.Top = 236;
             btnTestSound.Width = 60;
             btnTestSound.Click += (s, e) =>
             {
@@ -142,33 +178,33 @@ namespace GifMaker
             Label lblOut = new Label();
             lblOut.Text = "GIF save folder:";
             lblOut.Left = 12;
-            lblOut.Top = 245;
+            lblOut.Top = 280;
             lblOut.Width = 130;
 
             _outputBox = new TextBox();
             _outputBox.Left = 150;
-            _outputBox.Top = 242;
+            _outputBox.Top = 277;
             _outputBox.Width = 260;
             _outputBox.Text = _settings.ResolveOutputFolder();
 
             Button btnBrowse = new Button();
             btnBrowse.Text = "Browse...";
             btnBrowse.Left = 420;
-            btnBrowse.Top = 241;
+            btnBrowse.Top = 276;
             btnBrowse.Width = 75;
             btnBrowse.Click += (s, e) => BrowseOutputFolder();
 
             Label lblOutHint = new Label();
             lblOutHint.Text = "All recordings are saved here (shared across versions if you set the same folder).";
             lblOutHint.Left = 150;
-            lblOutHint.Top = 268;
+            lblOutHint.Top = 303;
             lblOutHint.Width = 355;
             lblOutHint.Height = 20;
             lblOutHint.ForeColor = Color.DimGray;
 
             _status = new Label();
             _status.Left = 12;
-            _status.Top = 300;
+            _status.Top = 335;
             _status.Width = 490;
             _status.Height = 20;
             _status.ForeColor = Color.DarkRed;
@@ -177,14 +213,14 @@ namespace GifMaker
             Button btnSave = new Button();
             btnSave.Text = "Save";
             btnSave.Left = 330;
-            btnSave.Top = 340;
+            btnSave.Top = 370;
             btnSave.Width = 80;
             btnSave.Click += (s, e) => SaveSettings();
 
             Button btnCancel = new Button();
             btnCancel.Text = "Cancel";
             btnCancel.Left = 420;
-            btnCancel.Top = 340;
+            btnCancel.Top = 370;
             btnCancel.Width = 80;
             btnCancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
 
@@ -198,6 +234,10 @@ namespace GifMaker
             Controls.Add(_durationBox);
             Controls.Add(lblDurSec);
             Controls.Add(lblDurHint);
+            Controls.Add(lblScale);
+            Controls.Add(_scaleBox);
+            Controls.Add(lblColor);
+            Controls.Add(_colorBox);
             Controls.Add(lblSound);
             Controls.Add(_soundBox);
             Controls.Add(btnTestSound);
@@ -211,6 +251,11 @@ namespace GifMaker
 
             AcceptButton = btnSave;
             CancelButton = btnCancel;
+
+            BuildAdvancedPanel();
+            KeyPreview = true;
+            KeyPress += SettingsForm_KeyPress;
+            this.MouseDown += (s, e) => { this.ActiveControl = null; };
 
             PositionOnCurrentMonitor();
         }
@@ -261,6 +306,36 @@ namespace GifMaker
             _soundBox.SelectedIndex = 1; // SoftPop
         }
 
+        private void SelectScale(int percent)
+        {
+            if (percent == 75) _scaleBox.SelectedIndex = 1;
+            else if (percent == 50) _scaleBox.SelectedIndex = 2;
+            else _scaleBox.SelectedIndex = 0;
+        }
+
+        private int ReadScalePercent()
+        {
+            if (_scaleBox == null || _scaleBox.SelectedItem == null) return 100;
+            string s = _scaleBox.SelectedItem.ToString();
+            if (s.StartsWith("75")) return 75;
+            if (s.StartsWith("50")) return 50;
+            return 100;
+        }
+
+        private void SelectColorMode(string mode)
+        {
+            if (string.Equals(mode, "Reduced", StringComparison.OrdinalIgnoreCase))
+                _colorBox.SelectedIndex = 1;
+            else
+                _colorBox.SelectedIndex = 0;
+        }
+
+        private string ReadColorMode()
+        {
+            if (_colorBox != null && _colorBox.SelectedIndex == 1) return "Reduced";
+            return "Full";
+        }
+
         private void HotkeyBox_KeyDown(object sender, KeyEventArgs e)
         {
             e.SuppressKeyPress = true;
@@ -286,6 +361,120 @@ namespace GifMaker
             _status.Text = "";
         }
 
+        private void BuildAdvancedPanel()
+        {
+            _advancedPanel = new Panel();
+            _advancedPanel.Left = 10;
+            _advancedPanel.Top = 420;
+            _advancedPanel.Width = 500;
+            _advancedPanel.Height = 90;
+            _advancedPanel.Visible = false;
+            _advancedPanel.BorderStyle = BorderStyle.FixedSingle;
+
+            Label lbl = new Label();
+            lbl.Text = "Advanced";
+            lbl.Left = 6;
+            lbl.Top = 4;
+            lbl.Width = 100;
+            lbl.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+
+            Label lblIcon = new Label();
+            lblIcon.Text = "Tray icon (.ico):";
+            lblIcon.Left = 6;
+            lblIcon.Top = 32;
+            lblIcon.Width = 100;
+
+            _trayIconBox = new TextBox();
+            _trayIconBox.Left = 110;
+            _trayIconBox.Top = 29;
+            _trayIconBox.Width = 230;
+            _trayIconBox.Text = _settings.TrayIconPath ?? "";
+
+            Button btnBrowseIcon = new Button();
+            btnBrowseIcon.Text = "Browse...";
+            btnBrowseIcon.Left = 350;
+            btnBrowseIcon.Top = 28;
+            btnBrowseIcon.Width = 75;
+            btnBrowseIcon.Click += (s, e) => BrowseTrayIcon();
+
+            Button btnClearIcon = new Button();
+            btnClearIcon.Text = "Default";
+            btnClearIcon.Left = 430;
+            btnClearIcon.Top = 28;
+            btnClearIcon.Width = 65;
+            btnClearIcon.Click += (s, e) => { _trayIconBox.Text = ""; };
+
+            Label hint = new Label();
+            hint.Text = "Choose a .ico file for tray icon (and shortcut icon).";
+            hint.Left = 110;
+            hint.Top = 56;
+            hint.Width = 360;
+            hint.Height = 20;
+            hint.ForeColor = Color.DimGray;
+
+            _advancedPanel.Controls.Add(lbl);
+            _advancedPanel.Controls.Add(lblIcon);
+            _advancedPanel.Controls.Add(_trayIconBox);
+            _advancedPanel.Controls.Add(btnBrowseIcon);
+            _advancedPanel.Controls.Add(btnClearIcon);
+            _advancedPanel.Controls.Add(hint);
+            _advancedPanel.MouseDown += (s, e) => { this.ActiveControl = null; };
+            lbl.MouseDown += (s, e) => { this.ActiveControl = null; };
+            lblIcon.MouseDown += (s, e) => { this.ActiveControl = null; };
+            hint.MouseDown += (s, e) => { this.ActiveControl = null; };
+            Controls.Add(_advancedPanel);
+        }
+
+        private void SettingsForm_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            try
+            {
+                // Don't trigger secret while typing in text boxes
+                if (this.ActiveControl is TextBox || this.ActiveControl is NumericUpDown) return;
+
+                char c = char.ToLowerInvariant(e.KeyChar);
+                if (c < 'a' || c > 'z') return;
+                _keyBuffer += c;
+                if (_keyBuffer.Length > 10) _keyBuffer = _keyBuffer.Substring(_keyBuffer.Length - 10);
+                if (_keyBuffer.EndsWith("ryuk"))
+                {
+                    ShowAdvancedPanel();
+                }
+            }
+            catch { }
+        }
+
+        private void ShowAdvancedPanel()
+        {
+            if (_advancedPanel == null || _advancedPanel.Visible) return;
+            _advancedPanel.Visible = true;
+            this.ClientSize = new Size(this.ClientSize.Width, 530);
+            _advancedPanel.Top = 420;
+            // move buttons? keep as is; panel is below
+        }
+
+        private void BrowseTrayIcon()
+        {
+            try
+            {
+                using (OpenFileDialog dlg = new OpenFileDialog())
+                {
+                    dlg.Title = "Choose tray icon";
+                    dlg.Filter = "Icon files (*.ico)|*.ico|All files (*.*)|*.*";
+                    if (File.Exists(_trayIconBox.Text)) dlg.InitialDirectory = Path.GetDirectoryName(_trayIconBox.Text);
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                    {
+                        if (ValidateTrayIconPath(dlg.FileName, true))
+                        {
+                            _trayIconBox.Text = dlg.FileName;
+                            _status.Text = "";
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
         private void BrowseOutputFolder()
         {
             try
@@ -305,6 +494,56 @@ namespace GifMaker
             catch { }
         }
 
+        private bool ValidateTrayIconPath(string path, bool showMessage)
+        {
+            if (string.IsNullOrEmpty(path)) return true;
+
+            if (!File.Exists(path))
+            {
+                if (showMessage) MessageBox.Show(this, "Icon file not found:\n" + path, "GifMaker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+
+            try
+            {
+                FileInfo fi = new FileInfo(path);
+                if (fi.Length > 5 * 1024 * 1024)
+                {
+                    if (showMessage) MessageBox.Show(this, "Icon file is too large (max 5 MB).", "GifMaker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return false;
+                }
+            }
+            catch { }
+
+            string ext = Path.GetExtension(path);
+            if (!string.Equals(ext, ".ico", StringComparison.OrdinalIgnoreCase))
+            {
+                if (showMessage) MessageBox.Show(this, "Please choose a .ico file.", "GifMaker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+
+            try
+            {
+                using (Icon ico = new Icon(path))
+                {
+                    // Try to access size to ensure it's a usable icon.
+                    Size sz = ico.Size;
+                    if (sz.Width <= 0 || sz.Height <= 0)
+                    {
+                        if (showMessage) MessageBox.Show(this, "That icon file appears invalid.", "GifMaker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return false;
+                    }
+                }
+            }
+            catch
+            {
+                if (showMessage) MessageBox.Show(this, "Could not load that icon file. Please choose a valid .ico.", "GifMaker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+
+            return true;
+        }
+
         private void SaveSettings()
         {
             if (_hkKey == 0)
@@ -318,6 +557,15 @@ namespace GifMaker
             int maxDur = (int)_durationBox.Value;
             string sound = _soundBox.SelectedItem != null ? _soundBox.SelectedItem.ToString() : "SoftPop";
             string outFolder = _outputBox.Text.Trim();
+            string trayIconPath = _trayIconBox != null ? _trayIconBox.Text.Trim() : (_settings.TrayIconPath ?? "");
+            int scale = ReadScalePercent();
+            string colorMode = ReadColorMode();
+
+            if (!ValidateTrayIconPath(trayIconPath, true))
+            {
+                _status.Text = "Invalid tray icon file.";
+                return;
+            }
 
             _settings.HotkeyModifiers = _hkModifiers;
             _settings.HotkeyKey = _hkKey;
@@ -325,6 +573,9 @@ namespace GifMaker
             _settings.MaxDurationSeconds = maxDur;
             _settings.NotificationSound = sound;
             _settings.OutputFolder = outFolder;
+            _settings.TrayIconPath = trayIconPath;
+            _settings.CaptureScalePercent = scale;
+            _settings.ColorMode = colorMode;
             _settings.Normalize();
             _settings.Save();
 

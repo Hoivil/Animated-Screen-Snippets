@@ -13,6 +13,9 @@ namespace GifMaker
         public int MaxDurationSeconds { get; set; }
         public string NotificationSound { get; set; }
         public string OutputFolder { get; set; }
+        public string TrayIconPath { get; set; }
+        public int CaptureScalePercent { get; set; }
+        public string ColorMode { get; set; }
 
         public AppSettings()
         {
@@ -23,6 +26,9 @@ namespace GifMaker
             MaxDurationSeconds = 10;
             NotificationSound = "SoftPop";
             OutputFolder = "";
+            TrayIconPath = "";
+            CaptureScalePercent = 100;
+            ColorMode = "Full";
         }
 
         public static string SettingsPath()
@@ -59,6 +65,12 @@ namespace GifMaker
                         s.NotificationSound = val;
                     else if (string.Equals(key, "OutputFolder", StringComparison.OrdinalIgnoreCase))
                         s.OutputFolder = val;
+                    else if (string.Equals(key, "TrayIconPath", StringComparison.OrdinalIgnoreCase))
+                        s.TrayIconPath = val;
+                    else if (string.Equals(key, "CaptureScalePercent", StringComparison.OrdinalIgnoreCase))
+                        s.CaptureScalePercent = ParseInt(val, s.CaptureScalePercent);
+                    else if (string.Equals(key, "ColorMode", StringComparison.OrdinalIgnoreCase))
+                        s.ColorMode = val;
                 }
             }
             catch { }
@@ -79,6 +91,9 @@ namespace GifMaker
                 sb.AppendLine("MaxDurationSeconds=" + MaxDurationSeconds);
                 sb.AppendLine("NotificationSound=" + (NotificationSound ?? "SoftPop"));
                 sb.AppendLine("OutputFolder=" + (OutputFolder ?? ""));
+                sb.AppendLine("TrayIconPath=" + (TrayIconPath ?? ""));
+                sb.AppendLine("CaptureScalePercent=" + CaptureScalePercent);
+                sb.AppendLine("ColorMode=" + (ColorMode ?? "Full"));
                 File.WriteAllText(SettingsPath(), sb.ToString());
             }
             catch { }
@@ -95,6 +110,11 @@ namespace GifMaker
             if (HotkeyModifiers == 0) HotkeyModifiers = 0x0002 | 0x0004;
             if (string.IsNullOrEmpty(NotificationSound)) NotificationSound = "SoftPop";
             if (OutputFolder == null) OutputFolder = "";
+            if (TrayIconPath == null) TrayIconPath = "";
+            if (CaptureScalePercent != 100 && CaptureScalePercent != 75 && CaptureScalePercent != 50)
+                CaptureScalePercent = 100;
+            if (string.IsNullOrEmpty(ColorMode)) ColorMode = "Full";
+            if (ColorMode != "Full" && ColorMode != "Reduced") ColorMode = "Full";
         }
 
         public string ResolveOutputFolder()

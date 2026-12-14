@@ -21,6 +21,8 @@ namespace GifMaker
         private readonly Stopwatch _sw;
         private readonly int _frameDelayMs;
         private readonly int _maxFrames;
+        private readonly int _scalePercent;
+        private readonly bool _reduceColors;
         private int _capturing; // 0/1 guard to prevent overlap
         private int _limitFired;
         private bool _recording;
@@ -41,11 +43,19 @@ namespace GifMaker
             }
         }
 
-        public Recorder(Rectangle bounds) : this(bounds, 30, 10)
+        public Recorder(Rectangle bounds) : this(bounds, 30, 10, 100)
         {
         }
 
-        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds)
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds) : this(bounds, fps, maxDurationSeconds, 100, false)
+        {
+        }
+
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent) : this(bounds, fps, maxDurationSeconds, scalePercent, false)
+        {
+        }
+
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, bool reduceColors)
         {
             // Normalize bounds to at least 2x2
             int w = Math.Max(2, bounds.Width);
@@ -58,7 +68,10 @@ namespace GifMaker
             if (fps > 60) fps = 60;
             if (maxDurationSeconds < 1) maxDurationSeconds = 1;
             if (maxDurationSeconds > 600) maxDurationSeconds = 600;
+            if (scalePercent != 100 && scalePercent != 75 && scalePercent != 50) scalePercent = 100;
 
+            _scalePercent = scalePercent;
+            _reduceColors = reduceColors;
             _frames = new List<Bitmap>();
             _frameTimesMs = new List<long>();
             _sw = new Stopwatch();
@@ -124,16 +137,36 @@ namespace GifMaker
                     g.CopyFromScreen(b.Left, b.Top, 0, 0, bmp.Size, CopyPixelOperation.SourceCopy);
                 }
 
+                Bitmap finalBmp = bmp;
+                if (_scalePercent != 100)
+                {
+                    int sw = Math.Max(1, (bmp.Width * _scalePercent) / 100);
+                    int sh = Math.Max(1, (bmp.Height * _scalePercent) / 100);
+                    Bitmap scaled = new Bitmap(sw, sh, PixelFormat.Format32bppArgb);
+                    using (Graphics g2 = Graphics.FromImage(scaled))
+                    {
+                        g2.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                        g2.DrawImage(bmp, 0, 0, sw, sh);
+                    }
+                    bmp.Dispose();
+                    finalBmp = scaled;
+                }
+
+                if (_reduceColors)
+                {
+                    try { Posterize(finalBmp); } catch { }
+                }
+
                 lock (_frames)
                 {
                     if (_frames.Count < _maxFrames)
                     {
-                        _frames.Add(bmp);
+                        _frames.Add(finalBmp);
                         _frameTimesMs.Add(ms);
                     }
                     else
                     {
-                        bmp.Dispose();
+                        finalBmp.Dispose();
                     }
                 }
             }
@@ -318,6 +351,34 @@ namespace GifMaker
                     return codecs[i];
             }
             return null;
+        }
+
+        private static void Posterize(Bitmap bmp)
+        {
+            // Reduce color precision to shrink GIF size (simple posterization).
+            Rectangle rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
+            BitmapData data = bmp.LockBits(rect, ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+            try
+            {
+                int bytes = Math.Abs(data.Stride) * bmp.Height;
+                byte[] buffer = new byte[bytes];
+                System.Runtime.InteropServices.Marshal.Copy(data.Scan0, buffer, 0, bytes);
+
+                // Keep top 3 bits per channel (8 levels) -> visibly fewer colors, usually better GIF compression.
+                for (int i = 0; i < bytes; i += 4)
+                {
+                    buffer[i] = (byte)(buffer[i] & 0xE0);       // B
+                    buffer[i + 1] = (byte)(buffer[i + 1] & 0xE0); // G
+                    buffer[i + 2] = (byte)(buffer[i + 2] & 0xE0); // R
+                    // alpha left as-is
+                }
+
+                System.Runtime.InteropServices.Marshal.Copy(buffer, 0, data.Scan0, bytes);
+            }
+            finally
+            {
+                bmp.UnlockBits(data);
+            }
         }
 
         public void Dispose()

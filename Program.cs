@@ -92,7 +92,7 @@ namespace GifMaker
 
             _tray = new NotifyIcon();
             _tray.Text = "GifMaker - " + _settings.HotkeyText() + " to record";
-            _tray.Icon = CreateIcon();
+            _tray.Icon = LoadTrayIcon(_settings.TrayIconPath);
             _tray.ContextMenuStrip = menu;
             _tray.Visible = true;
             _tray.DoubleClick += (s, e) => StartSelection();
@@ -144,6 +144,14 @@ namespace GifMaker
                     RegisterRecordingHotkey(showError: true);
                     _startItem.Text = "Start (" + _settings.HotkeyText() + ")";
                     _tray.Text = "GifMaker - " + _settings.HotkeyText() + " to record";
+                    try
+                    {
+                        Icon old = _tray.Icon;
+                        _tray.Icon = LoadTrayIcon(_settings.TrayIconPath);
+                        if (old != null) old.Dispose();
+                    }
+                    catch { }
+                    try { UpdateDesktopShortcutIcon(_settings.TrayIconPath); } catch { }
                 }
             }
         }
@@ -225,7 +233,8 @@ namespace GifMaker
         {
             try
             {
-                _recorder = new Recorder(rect, fps, _settings.MaxDurationSeconds);
+                _recorder = new Recorder(rect, fps, _settings.MaxDurationSeconds, _settings.CaptureScalePercent,
+                    string.Equals(_settings.ColorMode, "Reduced", StringComparison.OrdinalIgnoreCase));
                 _recorder.RecordingStopped += (s, e) =>
                 {
                     // no-op; handled by stop call
@@ -515,6 +524,33 @@ namespace GifMaker
             catch { _recordingOverlay = null; }
         }
 
+        private static void UpdateDesktopShortcutIcon(string iconPath)
+        {
+            try
+            {
+                string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                string shortcutPath = Path.Combine(desktop, "GifMaker.lnk");
+                string exe = Assembly.GetExecutingAssembly().Location;
+                string iconLocation = (!string.IsNullOrEmpty(iconPath) && File.Exists(iconPath)) ? iconPath : (exe + ",0");
+
+                string ps = "$ws = New-Object -ComObject WScript.Shell; " +
+                            "$s = $ws.CreateShortcut('" + shortcutPath.Replace("'", "''") + "'); " +
+                            "$s.TargetPath = '" + exe.Replace("'", "''") + "'; " +
+                            "$s.WorkingDirectory = '" + AppDir().Replace("'", "''") + "'; " +
+                            "$s.Description = 'GifMaker - record a screen area as GIF'; " +
+                            "$s.IconLocation = '" + iconLocation.Replace("'", "''") + "'; " +
+                            "$s.Save();";
+
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = "powershell";
+                psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"" + ps.Replace("\"", "\\\"") + "\"";
+                psi.CreateNoWindow = true;
+                psi.UseShellExecute = false;
+                Process.Start(psi);
+            }
+            catch { }
+        }
+
         private void OpenGifsFolder()
         {
             try
@@ -591,6 +627,19 @@ namespace GifMaker
             }
             catch { }
             return AppDomain.CurrentDomain.BaseDirectory;
+        }
+
+        private static Icon LoadTrayIcon(string path)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                {
+                    return new Icon(path);
+                }
+            }
+            catch { }
+            return CreateIcon();
         }
 
         private static Icon CreateIcon()

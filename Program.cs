@@ -1,0 +1,496 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace GifMaker
+{
+    internal static class Program
+    {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
+
+        [STAThread]
+        private static void Main()
+        {
+            try { SetProcessDPIAware(); } catch { }
+
+            bool createdNew;
+            using (var mutex = new Mutex(true, "Local\\GifMaker_SingleInstance_9f3c", out createdNew))
+            {
+                if (!createdNew)
+                {
+                    MessageBox.Show("GifMaker is already running.", "GifMaker",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new TrayAppContext());
+            }
+        }
+    }
+
+    internal sealed class TrayAppContext : ApplicationContext
+    {
+        private const int WM_HOTKEY = 0x0312;
+        private const int HOTKEY_ID = 1;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        private readonly NotifyIcon _tray;
+        private readonly HotkeyWindow _hotkeyWindow;
+        private readonly AppSettings _settings;
+        private readonly SynchronizationContext _syncContext;
+        private SelectionOverlay _overlay;
+        private Recorder _recorder;
+        private RecordingOverlay _recordingOverlay;
+        private KeyboardHook _recordingHook;
+        private ToolStripMenuItem _startItem;
+        private ToolStripMenuItem _stopItem;
+        private bool _hotkeyRegistered;
+
+        public TrayAppContext()
+        {
+            _settings = AppSettings.Load();
+            _syncContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+            Directory.CreateDirectory(_settings.ResolveOutputFolder());
+
+            _hotkeyWindow = new HotkeyWindow(OnHotkeyPressed);
+
+            RegisterRecordingHotkey(showError: true);
+
+            var menu = new ContextMenuStrip();
+            _startItem = new ToolStripMenuItem("Start (" + _settings.HotkeyText() + ")", null, (s, e) => StartSelection());
+            _stopItem = new ToolStripMenuItem("Stop recording", null, (s, e) => StopRecordingAndSave());
+            _stopItem.Enabled = false;
+            var settingsItem = new ToolStripMenuItem("Settings...", null, (s, e) => OpenSettings());
+            var openFolderItem = new ToolStripMenuItem("Open gifs folder", null, (s, e) => OpenGifsFolder());
+            var quitItem = new ToolStripMenuItem("Quit", null, (s, e) => Quit());
+
+            menu.Items.Add(_startItem);
+            menu.Items.Add(_stopItem);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(settingsItem);
+            menu.Items.Add(openFolderItem);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(quitItem);
+
+            _tray = new NotifyIcon();
+            _tray.Text = "GifMaker - " + _settings.HotkeyText() + " to record";
+            _tray.Icon = CreateIcon();
+            _tray.ContextMenuStrip = menu;
+            _tray.Visible = true;
+            _tray.DoubleClick += (s, e) => StartSelection();
+
+            ShowBalloon("GifMaker is running", "Press " + _settings.HotkeyText() + " to select an area and record a GIF.");
+        }
+
+        private void RegisterRecordingHotkey(bool showError)
+        {
+            try
+            {
+                if (_hotkeyRegistered)
+                {
+                    UnregisterHotKey(_hotkeyWindow.Handle, HOTKEY_ID);
+                    _hotkeyRegistered = false;
+                }
+            }
+            catch { }
+
+            if (!RegisterHotKey(_hotkeyWindow.Handle, HOTKEY_ID, _settings.HotkeyModifiers, _settings.HotkeyKey))
+            {
+                _hotkeyRegistered = false;
+                if (showError)
+                {
+                    MessageBox.Show("Could not register hotkey " + _settings.HotkeyText() + ". It may be in use by another app.",
+                        "GifMaker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            else
+            {
+                _hotkeyRegistered = true;
+            }
+        }
+
+        private void OpenSettings()
+        {
+            if (_recorder != null && _recorder.IsRecording)
+            {
+                MessageBox.Show("Stop recording before changing settings.", "GifMaker",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using (SettingsForm form = new SettingsForm(_settings))
+            {
+                form.ShowDialog();
+                if (form.Saved)
+                {
+                    RegisterRecordingHotkey(showError: true);
+                    _startItem.Text = "Start (" + _settings.HotkeyText() + ")";
+                    _tray.Text = "GifMaker - " + _settings.HotkeyText() + " to record";
+                }
+            }
+        }
+
+        private void OnHotkeyPressed()
+        {
+            if (_recorder != null && _recorder.IsRecording)
+            {
+                StopRecordingAndSave();
+                return;
+            }
+
+            if (_overlay != null)
+            {
+                // Selection already in progress; ignore.
+                return;
+            }
+
+            StartSelection();
+        }
+
+        private void StartSelection()
+        {
+            if (_recorder != null && _recorder.IsRecording)
+            {
+                // Already recording.
+                return;
+            }
+            if (_overlay != null)
+            {
+                return;
+            }
+
+            _overlay = new SelectionOverlay();
+            _overlay.SelectionCancelled += (s, e) =>
+            {
+                var ov = _overlay;
+                _overlay = null;
+                if (ov != null) ov.Dispose();
+            };
+            _overlay.SelectionCompleted += (s, e) =>
+            {
+                Rectangle rect = _overlay.SelectedRegion;
+                var ov = _overlay;
+                _overlay = null;
+                if (ov != null) ov.Dispose();
+
+                if (rect.Width < 2 || rect.Height < 2)
+                {
+                    return;
+                }
+
+                int fps = _settings.Fps;
+                long pixels = (long)rect.Width * (long)rect.Height;
+                const long warnPixels = 1000000; // ~1000x1000
+                if (pixels >= warnPixels)
+                {
+                    using (var dlg = new BigAreaWarningDialog(rect, fps))
+                    {
+                        dlg.ShowDialog();
+                        if (dlg.Choice == WarningChoice.Cancel)
+                        {
+                            return;
+                        }
+                        if (dlg.Choice == WarningChoice.LowerFps)
+                        {
+                            fps = 5;
+                        }
+                        // ContinueAnyway keeps configured fps
+                    }
+                }
+
+                BeginRecording(rect, fps);
+            };
+            _overlay.ShowOverlay();
+        }
+
+        private void BeginRecording(Rectangle rect, int fps)
+        {
+            try
+            {
+                _recorder = new Recorder(rect, fps, _settings.MaxDurationSeconds);
+                _recorder.RecordingStopped += (s, e) =>
+                {
+                    // no-op; handled by stop call
+                };
+                _recorder.Start();
+
+                try
+                {
+                    _recordingOverlay = new RecordingOverlay(_recorder.Bounds);
+                    _recordingOverlay.RecordingAreaMoved += (newRect) =>
+                    {
+                        try { if (_recorder != null) _recorder.UpdateBounds(newRect); } catch { }
+                    };
+                    _recordingOverlay.ShowOverlay();
+                }
+                catch
+                {
+                    // Non-fatal: recording still works without the visual frame.
+                }
+
+                StartRecordingHook();
+
+                _startItem.Enabled = false;
+                _stopItem.Enabled = true;
+                _tray.Text = "GifMaker - Recording... (" + _settings.HotkeyText() + " to stop)";
+                PlayNotify();
+                ShowBalloon("Recording started", "Recording at " + fps + " fps. Press " + _settings.HotkeyText() + ", Esc, or Enter to stop.");
+            }
+            catch (Exception ex)
+            {
+                StopRecordingHook();
+                CloseRecordingOverlay();
+                _recorder = null;
+                _startItem.Enabled = true;
+                _stopItem.Enabled = false;
+                MessageBox.Show("Could not start recording: " + ex.Message, "GifMaker",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void StartRecordingHook()
+        {
+            try
+            {
+                StopRecordingHook();
+                _recordingHook = new KeyboardHook((key) =>
+                {
+                    if (key == Keys.Escape || key == Keys.Enter || key == Keys.Return)
+                    {
+                        try
+                        {
+                            if (_syncContext != null)
+                            {
+                                _syncContext.Post((state) =>
+                                {
+                                    try
+                                    {
+                                        if (_recorder != null && _recorder.IsRecording)
+                                        {
+                                            StopRecordingAndSave();
+                                        }
+                                    }
+                                    catch { }
+                                }, null);
+                            }
+                        }
+                        catch { }
+                    }
+                });
+                _recordingHook.Start();
+            }
+            catch { }
+        }
+
+        private void StopRecordingHook()
+        {
+            try
+            {
+                if (_recordingHook != null)
+                {
+                    _recordingHook.Dispose();
+                    _recordingHook = null;
+                }
+            }
+            catch { _recordingHook = null; }
+        }
+
+        private void StopRecordingAndSave()
+        {
+            if (_recorder == null || !_recorder.IsRecording)
+            {
+                return;
+            }
+
+            StopRecordingHook();
+            Recorder rec = _recorder;
+            _recorder = null;
+            CloseRecordingOverlay();
+            _startItem.Enabled = true;
+            _stopItem.Enabled = false;
+            _tray.Text = "GifMaker - " + _settings.HotkeyText() + " to record";
+
+            try
+            {
+                rec.Stop();
+                string outDir = _settings.ResolveOutputFolder();
+                Directory.CreateDirectory(outDir);
+                string fileName = "gif_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".gif";
+                string path = Path.Combine(outDir, fileName);
+                rec.SaveGif(path);
+                PlayNotify();
+                ShowBalloon("GIF saved", path);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not save GIF: " + ex.Message, "GifMaker",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                rec.Dispose();
+            }
+        }
+
+        private void CloseRecordingOverlay()
+        {
+            try
+            {
+                if (_recordingOverlay != null)
+                {
+                    var ov = _recordingOverlay;
+                    _recordingOverlay = null;
+                    if (!ov.IsDisposed)
+                    {
+                        ov.Close();
+                        ov.Dispose();
+                    }
+                }
+            }
+            catch { _recordingOverlay = null; }
+        }
+
+        private void OpenGifsFolder()
+        {
+            try
+            {
+                string dir = _settings.ResolveOutputFolder();
+                Directory.CreateDirectory(dir);
+                Process.Start("explorer.exe", "\"" + dir + "\"");
+            }
+            catch { }
+        }
+
+        private void Quit()
+        {
+            try
+            {
+                if (_recorder != null && _recorder.IsRecording)
+                {
+                    try { _recorder.Stop(); } catch { }
+                    try { _recorder.Dispose(); } catch { }
+                    _recorder = null;
+                }
+            }
+            catch { }
+
+            StopRecordingHook();
+            CloseRecordingOverlay();
+
+            try
+            {
+                if (_overlay != null)
+                {
+                    var ov = _overlay;
+                    _overlay = null;
+                    try { ov.Close(); } catch { }
+                    try { ov.Dispose(); } catch { }
+                }
+            }
+            catch { }
+
+            try { UnregisterHotKey(_hotkeyWindow.Handle, HOTKEY_ID); } catch { }
+            try { _hotkeyWindow.DestroyHandle(); } catch { }
+
+            _tray.Visible = false;
+            _tray.Dispose();
+            Application.Exit();
+        }
+
+        private void ShowBalloon(string title, string text)
+        {
+            try
+            {
+                _tray.BalloonTipTitle = title;
+                _tray.BalloonTipText = text;
+                _tray.ShowBalloonTip(3000);
+            }
+            catch { }
+        }
+
+        private void PlayNotify()
+        {
+            try { NotificationSoundPlayer.Play(_settings.NotificationSound); } catch { }
+        }
+
+        private static string AppDir()
+        {
+            try
+            {
+                string loc = Assembly.GetExecutingAssembly().Location;
+                if (!string.IsNullOrEmpty(loc))
+                {
+                    string dir = Path.GetDirectoryName(loc);
+                    if (!string.IsNullOrEmpty(dir)) return dir;
+                }
+            }
+            catch { }
+            return AppDomain.CurrentDomain.BaseDirectory;
+        }
+
+        private static Icon CreateIcon()
+        {
+            // Simple generated icon (red circle with "G") so we don't need an .ico file.
+            Bitmap bmp = new Bitmap(32, 32);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
+                using (SolidBrush bg = new SolidBrush(Color.FromArgb(220, 50, 50)))
+                {
+                    g.FillEllipse(bg, 2, 2, 28, 28);
+                }
+                using (Font f = new Font("Arial", 14, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (SolidBrush fg = new SolidBrush(Color.White))
+                using (StringFormat sf = new StringFormat())
+                {
+                    sf.Alignment = StringAlignment.Center;
+                    sf.LineAlignment = StringAlignment.Center;
+                    g.DrawString("G", f, fg, new RectangleF(0, 0, 32, 32), sf);
+                }
+            }
+            IntPtr hIcon = bmp.GetHicon();
+            Icon icon = (Icon)Icon.FromHandle(hIcon).Clone();
+            DestroyIcon(hIcon);
+            bmp.Dispose();
+            return icon;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern bool DestroyIcon(IntPtr handle);
+
+        private sealed class HotkeyWindow : NativeWindow
+        {
+            private readonly Action _onHotkey;
+
+            public HotkeyWindow(Action onHotkey)
+            {
+                _onHotkey = onHotkey;
+                CreateParams cp = new CreateParams();
+                CreateHandle(cp);
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == WM_HOTKEY)
+                {
+                    try { if (_onHotkey != null) _onHotkey(); } catch { }
+                }
+                base.WndProc(ref m);
+            }
+        }
+    }
+}

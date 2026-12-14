@@ -1,0 +1,8 @@
+﻿# Build output
+GifMaker.exe
+
+# Generated gifs
+gifs/*.gif
+
+# Local settings
+settings.cfg

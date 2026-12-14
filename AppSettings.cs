@@ -1,0 +1,150 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Windows.Forms;
+
+namespace GifMaker
+{
+    internal sealed class AppSettings
+    {
+        public uint HotkeyModifiers { get; set; } // MOD_CONTROL | MOD_SHIFT etc.
+        public uint HotkeyKey { get; set; }       // Keys value
+        public int Fps { get; set; }
+        public int MaxDurationSeconds { get; set; }
+        public string NotificationSound { get; set; }
+        public string OutputFolder { get; set; }
+
+        public AppSettings()
+        {
+            // Defaults
+            HotkeyModifiers = 0x0002 | 0x0004; // Ctrl + Shift
+            HotkeyKey = (uint)Keys.R;
+            Fps = 30;
+            MaxDurationSeconds = 10;
+            NotificationSound = "SoftPop";
+            OutputFolder = "";
+        }
+
+        public static string SettingsPath()
+        {
+            return Path.Combine(AppDir(), "settings.cfg");
+        }
+
+        public static AppSettings Load()
+        {
+            AppSettings s = new AppSettings();
+            try
+            {
+                string path = SettingsPath();
+                if (!File.Exists(path)) return s;
+
+                foreach (string raw in File.ReadAllLines(path))
+                {
+                    string line = raw.Trim();
+                    if (line.Length == 0 || line.StartsWith("#")) continue;
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string key = line.Substring(0, eq).Trim();
+                    string val = line.Substring(eq + 1).Trim();
+
+                    if (string.Equals(key, "HotkeyModifiers", StringComparison.OrdinalIgnoreCase))
+                        s.HotkeyModifiers = ParseUInt(val, s.HotkeyModifiers);
+                    else if (string.Equals(key, "HotkeyKey", StringComparison.OrdinalIgnoreCase))
+                        s.HotkeyKey = ParseUInt(val, s.HotkeyKey);
+                    else if (string.Equals(key, "Fps", StringComparison.OrdinalIgnoreCase))
+                        s.Fps = ParseInt(val, s.Fps);
+                    else if (string.Equals(key, "MaxDurationSeconds", StringComparison.OrdinalIgnoreCase))
+                        s.MaxDurationSeconds = ParseInt(val, s.MaxDurationSeconds);
+                    else if (string.Equals(key, "NotificationSound", StringComparison.OrdinalIgnoreCase))
+                        s.NotificationSound = val;
+                    else if (string.Equals(key, "OutputFolder", StringComparison.OrdinalIgnoreCase))
+                        s.OutputFolder = val;
+                }
+            }
+            catch { }
+
+            s.Normalize();
+            return s;
+        }
+
+        public void Save()
+        {
+            try
+            {
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("# GifMaker settings");
+                sb.AppendLine("HotkeyModifiers=" + HotkeyModifiers);
+                sb.AppendLine("HotkeyKey=" + HotkeyKey);
+                sb.AppendLine("Fps=" + Fps);
+                sb.AppendLine("MaxDurationSeconds=" + MaxDurationSeconds);
+                sb.AppendLine("NotificationSound=" + (NotificationSound ?? "SoftPop"));
+                sb.AppendLine("OutputFolder=" + (OutputFolder ?? ""));
+                File.WriteAllText(SettingsPath(), sb.ToString());
+            }
+            catch { }
+        }
+
+        public void Normalize()
+        {
+            if (Fps < 1) Fps = 1;
+            if (Fps > 60) Fps = 60;
+            if (MaxDurationSeconds < 1) MaxDurationSeconds = 1;
+            if (MaxDurationSeconds > 600) MaxDurationSeconds = 600; // 10 min cap
+            if (HotkeyKey == 0) HotkeyKey = (uint)Keys.R;
+            // Ensure at least one modifier
+            if (HotkeyModifiers == 0) HotkeyModifiers = 0x0002 | 0x0004;
+            if (string.IsNullOrEmpty(NotificationSound)) NotificationSound = "SoftPop";
+            if (OutputFolder == null) OutputFolder = "";
+        }
+
+        public string ResolveOutputFolder()
+        {
+            string path = (OutputFolder ?? "").Trim();
+            if (string.IsNullOrEmpty(path))
+                return Path.Combine(AppDir(), "gifs");
+            return path;
+        }
+
+        public string HotkeyText()
+        {
+            return HotkeyText(HotkeyModifiers, HotkeyKey);
+        }
+
+        public static string HotkeyText(uint modifiers, uint key)
+        {
+            string s = "";
+            if ((modifiers & 0x0002) != 0) s += "Ctrl+";
+            if ((modifiers & 0x0004) != 0) s += "Shift+";
+            if ((modifiers & 0x0001) != 0) s += "Alt+";
+            if ((modifiers & 0x0008) != 0) s += "Win+";
+            Keys k = (Keys)key;
+            s += k.ToString();
+            return s;
+        }
+
+        private static uint ParseUInt(string s, uint def)
+        {
+            try { return Convert.ToUInt32(s); } catch { return def; }
+        }
+
+        private static int ParseInt(string s, int def)
+        {
+            try { return Convert.ToInt32(s); } catch { return def; }
+        }
+
+        private static string AppDir()
+        {
+            try
+            {
+                string loc = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                if (!string.IsNullOrEmpty(loc))
+                {
+                    string dir = Path.GetDirectoryName(loc);
+                    if (!string.IsNullOrEmpty(dir)) return dir;
+                }
+            }
+            catch { }
+            return AppDomain.CurrentDomain.BaseDirectory;
+        }
+    }
+}

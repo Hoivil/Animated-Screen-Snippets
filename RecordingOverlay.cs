@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace GifMaker
@@ -71,11 +72,34 @@ namespace GifMaker
             }
         }
 
+        private const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try { SetWindowDisplayAffinity(this.Handle, WDA_EXCLUDEFROMCAPTURE); } catch { }
+        }
+
         public void ShowOverlay()
         {
             Show();
             _border.Show();
             _border.BringToFront();
+        }
+
+        public void SetInsideDragEnabled(bool enabled)
+        {
+            try { if (_border != null && !_border.IsDisposed) _border.SetInsideDragEnabled(enabled); } catch { }
+        }
+
+        public void MoveTo(Rectangle recordRectScreen)
+        {
+            _recordRectScreen = recordRectScreen;
+            UpdateHole();
+            try { if (_border != null && !_border.IsDisposed) _border.MoveTo(recordRectScreen); } catch { }
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -101,14 +125,20 @@ namespace GifMaker
     {
         private Rectangle _recordRectScreen;
         private Rectangle _recordRectLocal;
-        private Rectangle _handleRectLocal;
         private bool _dragging;
+        private bool _insideDragEnabled;
+        private bool _pendingDisableInsideDrag;
+        private bool _blinkOn = true;
         private Point _dragStartScreen;
         private Rectangle _dragStartRect;
+        private readonly Timer _blinkTimer;
         private readonly int _pad = 4;
         private static readonly Color KeyColor = Color.FromArgb(1, 0, 1);
 
         public event Action<Rectangle> RecordingAreaMoved;
+
+        private Rectangle _widthLabelRectLocal;
+        private Rectangle _heightLabelRectLocal;
 
         public RecordingBorderForm(Rectangle recordRectScreen)
         {
@@ -128,7 +158,12 @@ namespace GifMaker
             DoubleBuffered = true;
             Cursor = Cursors.SizeAll;
 
+            _blinkTimer = new Timer();
+            _blinkTimer.Interval = 500;
+            _blinkTimer.Tick += (s, e) => { _blinkOn = !_blinkOn; if (!IsDisposed) Invalidate(); };
+
             SyncToRect();
+            _blinkTimer.Start();
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
@@ -138,32 +173,77 @@ namespace GifMaker
 
         private void SyncToRect()
         {
-            int extraTop = 28; // room for handle above frame
+            int extraTop = 64; // room for width label above frame
+            int extraSides = 50; // room for side labels
             Rectangle outer = new Rectangle(
-                _recordRectScreen.X - _pad,
+                _recordRectScreen.X - _pad - extraSides,
                 _recordRectScreen.Y - _pad - extraTop,
-                _recordRectScreen.Width + _pad * 2,
+                _recordRectScreen.Width + (_pad + extraSides) * 2,
                 _recordRectScreen.Height + _pad * 2 + extraTop);
 
             Bounds = outer;
-            _recordRectLocal = new Rectangle(_pad, _pad + extraTop, _recordRectScreen.Width, _recordRectScreen.Height);
+            _recordRectLocal = new Rectangle(_pad + extraSides, _pad + extraTop, _recordRectScreen.Width, _recordRectScreen.Height);
 
-            int hs = 24;
-            int hx = _recordRectLocal.Left + (_recordRectLocal.Width - hs) / 2;
-            int hy = _recordRectLocal.Top - hs - 2;
-            if (hy < 0) hy = 0;
-            _handleRectLocal = new Rectangle(hx, hy, hs, hs);
+            // Width label rect (above frame, centered)
+            _widthLabelRectLocal = new Rectangle(_recordRectLocal.Left + (_recordRectLocal.Width / 2) - 40, _recordRectLocal.Top - 26, 80, 22);
+            if (_widthLabelRectLocal.Y < 0) _widthLabelRectLocal = new Rectangle(_widthLabelRectLocal.X, _recordRectLocal.Top + 2, 80, 22);
 
-            Region outerR = new Region(new Rectangle(0, 0, Width, Height));
-            Region innerR = new Region(new Rectangle(_recordRectLocal.X, _recordRectLocal.Y, _recordRectLocal.Width, _recordRectLocal.Height));
-            outerR.Exclude(innerR);
-            outerR.Union(_handleRectLocal);
+            // Height label rect (left or right of frame)
+            int hLabelX = _recordRectLocal.Left - 42;
+            if (hLabelX < 2)
+            {
+                hLabelX = _recordRectLocal.Right + 6;
+            }
+            _heightLabelRectLocal = new Rectangle(hLabelX, _recordRectLocal.Top + (_recordRectLocal.Height / 2) - 30, 40, 60);
+
+            Rectangle borderOuter = new Rectangle(_recordRectLocal.X - _pad, _recordRectLocal.Y - _pad, _recordRectLocal.Width + _pad * 2, _recordRectLocal.Height + _pad * 2);
+            Rectangle inner = new Rectangle(_recordRectLocal.X, _recordRectLocal.Y, _recordRectLocal.Width, _recordRectLocal.Height);
+
+            Region rgn = new Region(borderOuter);
+            rgn.Exclude(inner);
+            rgn.Union(_widthLabelRectLocal);
+            rgn.Union(_heightLabelRectLocal);
+            rgn.Union(new Rectangle(_recordRectLocal.Left - 2, _recordRectLocal.Top - 34, 90, 30));
+
+            // When Alt is held, allow grabbing anywhere inside the frame.
+            if (_insideDragEnabled)
+            {
+                rgn.Union(inner);
+                rgn.Union(new Rectangle(_recordRectLocal.Left, _recordRectLocal.Bottom + 2, Math.Max(120, _recordRectLocal.Width), 28));
+                rgn.Union(new Rectangle(_recordRectLocal.Left, _recordRectLocal.Top - 30, Math.Max(120, _recordRectLocal.Width), 28));
+            }
+
             Region old = Region;
-            Region = outerR;
+            Region = rgn;
             if (old != null) old.Dispose();
-            innerR.Dispose();
 
             Invalidate();
+        }
+
+        public void SetInsideDragEnabled(bool enabled)
+        {
+            if (!enabled && _dragging)
+            {
+                _pendingDisableInsideDrag = true;
+                return;
+            }
+            _pendingDisableInsideDrag = false;
+            if (_insideDragEnabled == enabled) return;
+            _insideDragEnabled = enabled;
+            if (IsDisposed) return;
+            try
+            {
+                SyncToRect();
+                if (enabled) BringToFront();
+            }
+            catch { }
+        }
+
+        public void MoveTo(Rectangle recordRectScreen)
+        {
+            if (IsDisposed) return;
+            _recordRectScreen = recordRectScreen;
+            SyncToRect();
         }
 
         protected override CreateParams CreateParams
@@ -175,6 +255,17 @@ namespace GifMaker
                 cp.ExStyle |= WS_EX_TOOLWINDOW;
                 return cp;
             }
+        }
+
+        private const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try { SetWindowDisplayAffinity(this.Handle, WDA_EXCLUDEFROMCAPTURE); } catch { }
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -215,6 +306,11 @@ namespace GifMaker
             {
                 _dragging = false;
                 Capture = false;
+                if (_pendingDisableInsideDrag)
+                {
+                    _pendingDisableInsideDrag = false;
+                    SetInsideDragEnabled(false);
+                }
             }
         }
 
@@ -245,63 +341,55 @@ namespace GifMaker
                 g.DrawRectangle(pen, r.Left - 2, r.Top - 2, r.Width + 3, r.Height + 3);
             }
 
+
+
+            // REC badge with blinking dot
             string label = "REC";
             using (Font f = new Font("Segoe UI", 8, FontStyle.Bold))
-            using (SolidBrush bg = new SolidBrush(Color.FromArgb(200, 180, 30, 30)))
+            using (SolidBrush bg = new SolidBrush(Color.FromArgb(210, 180, 30, 30)))
             using (SolidBrush fg = new SolidBrush(Color.White))
+            using (SolidBrush dotBrush = new SolidBrush(Color.FromArgb(_blinkOn ? 255 : 60, 255, 255, 255)))
+            using (Pen badgeBorder = new Pen(Color.FromArgb(160, 255, 120, 120), 1))
             {
                 SizeF sz = g.MeasureString(label, f);
+                int dotSize = 7;
+                float padX = 6;
+                float padY = 3;
+                float totalW = padX + dotSize + 5 + sz.Width + padX;
+                float totalH = sz.Height + padY;
                 float lx = r.Left;
-                float ly = r.Top - sz.Height - 2;
+                float ly = r.Top - totalH - 6;
                 if (ly < 2) ly = 2;
-                g.FillRectangle(bg, lx, ly, sz.Width + 6, sz.Height + 2);
-                g.DrawString(label, f, fg, lx + 3, ly + 1);
-            }
 
-            DrawMoveHandle(g, _handleRectLocal);
-        }
-
-        private static void DrawMoveHandle(Graphics g, Rectangle hr)
-        {
-            if (hr.Width <= 0 || hr.Height <= 0) return;
-
-            using (SolidBrush bg = new SolidBrush(Color.FromArgb(70, 255, 255, 255)))
-            using (Pen border = new Pen(Color.FromArgb(120, 255, 255, 255), 1))
-            {
-                int radius = 5;
-                using (GraphicsPath path = RoundedRect(hr, radius))
+                RectangleF badge = new RectangleF(lx, ly, totalW, totalH);
+                int radius = 4;
+                using (GraphicsPath path = RoundedRect(new Rectangle((int)badge.X, (int)badge.Y, (int)badge.Width, (int)badge.Height), radius))
                 {
                     g.FillPath(bg, path);
-                    g.DrawPath(border, path);
+                    g.DrawPath(badgeBorder, path);
                 }
+
+                float dotX = lx + padX;
+                float dotY = ly + (totalH - dotSize) / 2f;
+                g.FillEllipse(dotBrush, dotX, dotY, dotSize, dotSize);
+
+                g.DrawString(label, f, fg, dotX + dotSize + 5, ly + (padY / 2f));
             }
 
-            int cx = hr.Left + hr.Width / 2;
-            int cy = hr.Top + hr.Height / 2;
-            int arm = 7;
-            int head = 3;
-
-            using (Pen p = new Pen(Color.FromArgb(170, 255, 255, 255), 1.5f))
+            if (_insideDragEnabled)
             {
-                p.StartCap = LineCap.Round;
-                p.EndCap = LineCap.Round;
-
-                g.DrawLine(p, cx, cy - arm, cx, cy + arm);
-                g.DrawLine(p, cx - arm, cy, cx + arm, cy);
-
-                g.DrawLine(p, cx, cy - arm, cx - head, cy - arm + head);
-                g.DrawLine(p, cx, cy - arm, cx + head, cy - arm + head);
-                g.DrawLine(p, cx, cy + arm, cx - head, cy + arm - head);
-                g.DrawLine(p, cx, cy + arm, cx + head, cy + arm - head);
-                g.DrawLine(p, cx - arm, cy, cx - arm + head, cy - head);
-                g.DrawLine(p, cx - arm, cy, cx - arm + head, cy + head);
-                g.DrawLine(p, cx + arm, cy, cx + arm - head, cy - head);
-                g.DrawLine(p, cx + arm, cy, cx + arm - head, cy + head);
-            }
-
-            using (SolidBrush dot = new SolidBrush(Color.FromArgb(180, 255, 255, 255)))
-            {
-                g.FillEllipse(dot, cx - 1.5f, cy - 1.5f, 3f, 3f);
+                string hint = "hold ALT + drag to move";
+                using (Font hf = new Font("Segoe UI", 9, FontStyle.Bold))
+                using (SolidBrush bg = new SolidBrush(Color.FromArgb(140, 0, 0, 0)))
+                using (SolidBrush fg = new SolidBrush(Color.FromArgb(220, 255, 255, 255)))
+                {
+                    SizeF hs2 = g.MeasureString(hint, hf);
+                    float hx2 = r.Left + (r.Width - hs2.Width) / 2f;
+                    float hy2 = r.Bottom + 6;
+                    if (hy2 + hs2.Height > Height - 2) hy2 = r.Top - hs2.Height - 6; // flip above if no space
+                    g.FillRectangle(bg, hx2 - 3, hy2 - 1, hs2.Width + 6, hs2.Height + 2);
+                    g.DrawString(hint, hf, fg, hx2, hy2);
+                }
             }
         }
 
@@ -321,6 +409,15 @@ namespace GifMaker
             path.AddArc(arc, 90, 90);
             path.CloseFigure();
             return path;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                try { if (_blinkTimer != null) { _blinkTimer.Stop(); _blinkTimer.Dispose(); } } catch { }
+            }
+            base.Dispose(disposing);
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }

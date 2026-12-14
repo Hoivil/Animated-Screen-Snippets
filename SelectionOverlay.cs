@@ -184,24 +184,12 @@ namespace GifMaker
                     g.DrawImage(_screenshot, r, r, GraphicsUnit.Pixel);
 
                     // Border
-                    using (Pen pen = new Pen(Color.FromArgb(255, 255, 80, 80), 2))
+                    using (Pen pen = new Pen(Color.FromArgb(204, 255, 80, 80), 2))
                     {
                         g.DrawRectangle(pen, r.X, r.Y, r.Width - 1, r.Height - 1);
                     }
 
-                    // Size label
-                    string label = r.Width + " x " + r.Height;
-                    using (Font f = new Font("Segoe UI", 10, FontStyle.Bold))
-                    using (SolidBrush bg = new SolidBrush(Color.FromArgb(180, 0, 0, 0)))
-                    using (SolidBrush fg = new SolidBrush(Color.White))
-                    {
-                        SizeF sz = g.MeasureString(label, f);
-                        float lx = r.X;
-                        float ly = r.Y - sz.Height - 4;
-                        if (ly < 0) ly = r.Y + 4;
-                        g.FillRectangle(bg, lx, ly, sz.Width + 6, sz.Height + 2);
-                        g.DrawString(label, f, fg, lx + 3, ly + 1);
-                    }
+                    DrawDimensionLabels(g, r, ClientRectangle);
                 }
             }
             else
@@ -220,6 +208,63 @@ namespace GifMaker
                     RectangleF box = new RectangleF((rc.Width - sz.Width) / 2 - 10, 20, sz.Width + 20, sz.Height + 10);
                     g.FillRectangle(bg, box);
                     g.DrawString(hint, f, fg, box, sf);
+                }
+            }
+        }
+
+        private static void DrawDimensionLabels(Graphics g, Rectangle r, Rectangle bounds)
+        {
+            string wText = r.Width.ToString();
+            string hText = r.Height.ToString();
+
+            using (Font f = new Font("Segoe UI", 12, FontStyle.Bold))
+            using (SolidBrush bg = new SolidBrush(Color.FromArgb(160, 0, 0, 0)))
+            using (SolidBrush fg = new SolidBrush(Color.FromArgb(204, 255, 80, 80)))
+            {
+                // Width label (horizontal, top side)
+                SizeF wSize = g.MeasureString(wText, f);
+                float wx = r.X + (r.Width - wSize.Width) / 2f;
+                float wy = r.Y - wSize.Height - 4;
+                if (wy < bounds.Top + 2)
+                {
+                    // flip below top edge (inside selection)
+                    wy = r.Y + 4;
+                    if (wy + wSize.Height > bounds.Bottom - 2) wy = bounds.Top + 2;
+                }
+                g.FillRectangle(bg, wx - 3, wy - 1, wSize.Width + 6, wSize.Height + 2);
+                g.DrawString(wText, f, fg, wx, wy);
+
+                // Height label (vertical, left side)
+                SizeF hSize = g.MeasureString(hText, f);
+                float hx = r.X - hSize.Height - 6; // left of frame (outside)
+                float hy = r.Y + (r.Height + hSize.Width) / 2f; // centered
+                if (hx < bounds.Left + 2)
+                {
+                    // flip to right side (outside)
+                    hx = r.X + r.Width + 4;
+                }
+                if (hx + hSize.Height > bounds.Right - 2)
+                {
+                    // fallback inside-left
+                    hx = r.X + 4;
+                }
+                // clamp vertical position
+                if (hy - hSize.Width < bounds.Top + 2) hy = bounds.Top + 2 + hSize.Width;
+                if (hy > bounds.Bottom - 2) hy = bounds.Bottom - 2;
+
+                GraphicsState state = g.Save();
+                try
+                {
+                    g.TranslateTransform(hx, hy);
+                    g.RotateTransform(-90f);
+                    // Draw at origin after transform
+                    // Background
+                    g.FillRectangle(bg, -2, -2, hSize.Width + 4, hSize.Height + 2);
+                    g.DrawString(hText, f, fg, 0, 0);
+                }
+                finally
+                {
+                    g.Restore(state);
                 }
             }
         }

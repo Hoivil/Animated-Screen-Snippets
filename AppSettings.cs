@@ -101,8 +101,29 @@ namespace GifMaker
         {
             string path = (OutputFolder ?? "").Trim();
             if (string.IsNullOrEmpty(path))
-                return Path.Combine(AppDir(), "gifs");
+                return GetDefaultOutputFolder();
             return path;
+        }
+
+        public static string GetDefaultOutputFolder()
+        {
+            try
+            {
+                string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+                if (!string.IsNullOrEmpty(pictures))
+                    return Path.Combine(pictures, "GIF Recs");
+            }
+            catch { }
+
+            try
+            {
+                string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                if (!string.IsNullOrEmpty(docs))
+                    return Path.Combine(docs, "GIF Recs");
+            }
+            catch { }
+
+            return Path.Combine(AppDir(), "gifs");
         }
 
         public string HotkeyText()

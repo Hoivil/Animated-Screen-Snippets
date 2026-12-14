@@ -55,6 +55,11 @@ namespace GifMaker
         private Recorder _recorder;
         private RecordingOverlay _recordingOverlay;
         private KeyboardHook _recordingHook;
+        private System.Windows.Forms.Timer _altPollTimer;
+        private bool _altDragActive;
+        private bool _altDragLeftWasDown;
+        private Point _altDragStartCursor;
+        private Rectangle _altDragStartRect;
         private ToolStripMenuItem _startItem;
         private ToolStripMenuItem _stopItem;
         private bool _hotkeyRegistered;
@@ -246,8 +251,6 @@ namespace GifMaker
                 _startItem.Enabled = false;
                 _stopItem.Enabled = true;
                 _tray.Text = "GifMaker - Recording... (" + _settings.HotkeyText() + " to stop)";
-                PlayNotify();
-                ShowBalloon("Recording started", "Recording at " + fps + " fps. Press " + _settings.HotkeyText() + ", Esc, or Enter to stop.");
             }
             catch (Exception ex)
             {
@@ -261,14 +264,60 @@ namespace GifMaker
             }
         }
 
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int vKey);
+
+        private static bool IsAltDown()
+        {
+            // VK_MENU = 0x12
+            return (GetAsyncKeyState(0x12) & 0x8000) != 0;
+        }
+
+        private static Rectangle ClampToVirtualScreen(Rectangle r)
+        {
+            Rectangle vs = SystemInformation.VirtualScreen;
+            int x = r.X;
+            int y = r.Y;
+            if (x < vs.Left) x = vs.Left;
+            if (y < vs.Top) y = vs.Top;
+            if (x + r.Width > vs.Right) x = vs.Right - r.Width;
+            if (y + r.Height > vs.Bottom) y = vs.Bottom - r.Height;
+            if (x < vs.Left) x = vs.Left;
+            if (y < vs.Top) y = vs.Top;
+            return new Rectangle(x, y, r.Width, r.Height);
+        }
+
         private void StartRecordingHook()
         {
             try
             {
                 StopRecordingHook();
-                _recordingHook = new KeyboardHook((key) =>
-                {
-                    if (key == Keys.Escape || key == Keys.Enter || key == Keys.Return)
+                _recordingHook = new KeyboardHook(
+                    (key) =>
+                    {
+                        if (key == Keys.Escape || key == Keys.Enter || key == Keys.Return)
+                        {
+                            try
+                            {
+                                if (_syncContext != null)
+                                {
+                                    _syncContext.Post((state) =>
+                                    {
+                                        try
+                                        {
+                                            if (_recorder != null && _recorder.IsRecording)
+                                            {
+                                                StopRecordingAndSave();
+                                            }
+                                        }
+                                        catch { }
+                                    }, null);
+                                }
+                            }
+                            catch { }
+                        }
+                    },
+                    (altDown) =>
                     {
                         try
                         {
@@ -278,25 +327,101 @@ namespace GifMaker
                                 {
                                     try
                                     {
-                                        if (_recorder != null && _recorder.IsRecording)
-                                        {
-                                            StopRecordingAndSave();
-                                        }
+                                        if (_recordingOverlay != null)
+                                            _recordingOverlay.SetInsideDragEnabled(altDown);
                                     }
                                     catch { }
                                 }, null);
                             }
                         }
                         catch { }
-                    }
-                });
+                    },
+                    () =>
+                    {
+                        try
+                        {
+                            if (_recorder == null || !_recorder.IsRecording) return false;
+                            if (!IsAltDown()) return false;
+                            Point c = Cursor.Position;
+                            return _recorder.Bounds.Contains(c);
+                        }
+                        catch { return false; }
+                    });
                 _recordingHook.Start();
+            }
+            catch { }
+
+            try
+            {
+                _altPollTimer = new System.Windows.Forms.Timer();
+                _altPollTimer.Interval = 30;
+                _altPollTimer.Tick += (s, e) =>
+                {
+                    try
+                    {
+                        if (_recordingOverlay == null || _recorder == null || !_recorder.IsRecording)
+                        {
+                            _altDragActive = false;
+                            _altDragLeftWasDown = false;
+                            return;
+                        }
+
+                        bool altDown = IsAltDown();
+                        _recordingOverlay.SetInsideDragEnabled(altDown);
+
+                        bool leftDown = _recordingHook != null ? _recordingHook.MouseLeftButtonDown : ((GetAsyncKeyState(0x01) & 0x8000) != 0);
+                        Point cursor = Cursor.Position;
+                        Rectangle recRect = _recorder.Bounds;
+
+                        if (altDown && leftDown)
+                        {
+                            if (!_altDragActive)
+                            {
+                                // start drag only if click began inside frame
+                                if (!_altDragLeftWasDown && recRect.Contains(cursor))
+                                {
+                                    _altDragActive = true;
+                                    _altDragStartCursor = cursor;
+                                    _altDragStartRect = recRect;
+                                }
+                            }
+                            else
+                            {
+                                int dx = cursor.X - _altDragStartCursor.X;
+                                int dy = cursor.Y - _altDragStartCursor.Y;
+                                Rectangle nr = new Rectangle(_altDragStartRect.X + dx, _altDragStartRect.Y + dy, _altDragStartRect.Width, _altDragStartRect.Height);
+                                nr = ClampToVirtualScreen(nr);
+                                _recorder.UpdateBounds(nr);
+                                _recordingOverlay.MoveTo(nr);
+                            }
+                        }
+                        else
+                        {
+                            _altDragActive = false;
+                        }
+
+                        _altDragLeftWasDown = leftDown;
+                    }
+                    catch { }
+                };
+                _altPollTimer.Start();
             }
             catch { }
         }
 
         private void StopRecordingHook()
         {
+            try
+            {
+                if (_altPollTimer != null)
+                {
+                    _altPollTimer.Stop();
+                    _altPollTimer.Dispose();
+                    _altPollTimer = null;
+                }
+            }
+            catch { _altPollTimer = null; }
+
             try
             {
                 if (_recordingHook != null)

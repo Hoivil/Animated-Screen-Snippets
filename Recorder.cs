@@ -11,6 +11,7 @@ namespace GifMaker
     internal sealed class Recorder : IDisposable
     {
         public event EventHandler RecordingStopped;
+        public event Action LimitReached;
 
         private Rectangle _bounds;
         private readonly object _boundsLock = new object();
@@ -21,6 +22,7 @@ namespace GifMaker
         private readonly int _frameDelayMs;
         private readonly int _maxFrames;
         private int _capturing; // 0/1 guard to prevent overlap
+        private int _limitFired;
         private bool _recording;
         private bool _disposed;
 
@@ -93,14 +95,23 @@ namespace GifMaker
             {
                 if (!_recording || _disposed) return;
 
+                bool hitLimit = false;
                 lock (_frames)
                 {
                     if (_frames.Count >= _maxFrames)
                     {
-                        // Hit cap: stop capturing but keep recording state so user can stop & save.
-                        try { _timer.Change(Timeout.Infinite, Timeout.Infinite); } catch { }
-                        return;
+                        hitLimit = true;
                     }
+                }
+                if (hitLimit)
+                {
+                    try { _timer.Change(Timeout.Infinite, Timeout.Infinite); } catch { }
+                    if (Interlocked.CompareExchange(ref _limitFired, 1, 0) == 0)
+                    {
+                        var lr = LimitReached;
+                        if (lr != null) { try { lr(); } catch { } }
+                    }
+                    return;
                 }
 
                 long ms = _sw.ElapsedMilliseconds;

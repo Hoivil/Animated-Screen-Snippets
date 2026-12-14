@@ -230,6 +230,27 @@ namespace GifMaker
                 {
                     // no-op; handled by stop call
                 };
+                _recorder.LimitReached += () =>
+                {
+                    try
+                    {
+                        if (_syncContext != null)
+                        {
+                            _syncContext.Post((state) =>
+                            {
+                                try
+                                {
+                                    if (_recorder != null && _recorder.IsRecording)
+                                    {
+                                        StopRecordingAndSave(true);
+                                    }
+                                }
+                                catch { }
+                            }, null);
+                        }
+                    }
+                    catch { }
+                };
                 _recorder.Start();
 
                 try
@@ -435,6 +456,11 @@ namespace GifMaker
 
         private void StopRecordingAndSave()
         {
+            StopRecordingAndSave(false);
+        }
+
+        private void StopRecordingAndSave(bool maxTimeReached)
+        {
             if (_recorder == null || !_recorder.IsRecording)
             {
                 return;
@@ -457,7 +483,8 @@ namespace GifMaker
                 string path = Path.Combine(outDir, fileName);
                 rec.SaveGif(path);
                 PlayNotify();
-                ShowBalloon("GIF saved", path);
+                if (!maxTimeReached)
+                    ShowBalloon("GIF saved", path);
             }
             catch (Exception ex)
             {

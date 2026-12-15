@@ -15,7 +15,7 @@ namespace GifMaker
         public string OutputFolder { get; set; }
         public string TrayIconPath { get; set; }
         public int CaptureScalePercent { get; set; }
-        public string ColorMode { get; set; }
+        public int GifColors { get; set; }
 
         public AppSettings()
         {
@@ -28,7 +28,7 @@ namespace GifMaker
             OutputFolder = "";
             TrayIconPath = "";
             CaptureScalePercent = 100;
-            ColorMode = "Full";
+            GifColors = 256;
         }
 
         public static string SettingsPath()
@@ -69,8 +69,14 @@ namespace GifMaker
                         s.TrayIconPath = val;
                     else if (string.Equals(key, "CaptureScalePercent", StringComparison.OrdinalIgnoreCase))
                         s.CaptureScalePercent = ParseInt(val, s.CaptureScalePercent);
+                    else if (string.Equals(key, "GifColors", StringComparison.OrdinalIgnoreCase))
+                        s.GifColors = ParseInt(val, s.GifColors);
                     else if (string.Equals(key, "ColorMode", StringComparison.OrdinalIgnoreCase))
-                        s.ColorMode = val;
+                    {
+                        // backward compat
+                        if (string.Equals(val, "Reduced", StringComparison.OrdinalIgnoreCase)) s.GifColors = 64;
+                        else s.GifColors = 256;
+                    }
                 }
             }
             catch { }
@@ -93,7 +99,7 @@ namespace GifMaker
                 sb.AppendLine("OutputFolder=" + (OutputFolder ?? ""));
                 sb.AppendLine("TrayIconPath=" + (TrayIconPath ?? ""));
                 sb.AppendLine("CaptureScalePercent=" + CaptureScalePercent);
-                sb.AppendLine("ColorMode=" + (ColorMode ?? "Full"));
+                sb.AppendLine("GifColors=" + GifColors);
                 File.WriteAllText(SettingsPath(), sb.ToString());
             }
             catch { }
@@ -111,10 +117,10 @@ namespace GifMaker
             if (string.IsNullOrEmpty(NotificationSound)) NotificationSound = "SoftPop";
             if (OutputFolder == null) OutputFolder = "";
             if (TrayIconPath == null) TrayIconPath = "";
-            if (CaptureScalePercent != 100 && CaptureScalePercent != 75 && CaptureScalePercent != 50)
+            if (CaptureScalePercent != 100 && CaptureScalePercent != 75 && CaptureScalePercent != 50 && CaptureScalePercent != 25)
                 CaptureScalePercent = 100;
-            if (string.IsNullOrEmpty(ColorMode)) ColorMode = "Full";
-            if (ColorMode != "Full" && ColorMode != "Reduced") ColorMode = "Full";
+            if (GifColors != 256 && GifColors != 128 && GifColors != 64 && GifColors != 32 && GifColors != 16)
+                GifColors = 256;
         }
 
         public string ResolveOutputFolder()

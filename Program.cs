@@ -47,6 +47,15 @@ namespace GifMaker
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int SHParseDisplayName(string pszName, IntPtr pbc, out IntPtr ppidl, uint sfgaoIn, out uint psfgaoOut);
+
+        [DllImport("shell32.dll")]
+        private static extern int SHOpenFolderAndSelectItems(IntPtr pidlFolder, uint cidl, IntPtr[] apidl, uint dwFlags);
+
+        [DllImport("ole32.dll")]
+        private static extern void CoTaskMemFree(IntPtr pv);
+
         private readonly NotifyIcon _tray;
         private readonly HotkeyWindow _hotkeyWindow;
         private readonly AppSettings _settings;
@@ -63,6 +72,7 @@ namespace GifMaker
         private ToolStripMenuItem _startItem;
         private ToolStripMenuItem _stopItem;
         private bool _hotkeyRegistered;
+        private Action _balloonClickAction;
 
         public TrayAppContext()
         {
@@ -96,8 +106,22 @@ namespace GifMaker
             _tray.ContextMenuStrip = menu;
             _tray.Visible = true;
             _tray.DoubleClick += (s, e) => StartSelection();
+            _tray.BalloonTipClicked += (s, e) =>
+            {
+                try
+                {
+                    Action a = _balloonClickAction;
+                    _balloonClickAction = null;
+                    if (a != null) a();
+                }
+                catch { }
+            };
+            _tray.BalloonTipClosed += (s, e) => { _balloonClickAction = null; };
 
-            ShowBalloon("GifMaker is running", "Press " + _settings.HotkeyText() + " to select an area and record a GIF.");
+            ShowBalloon("GifMaker is running", "Press " + _settings.HotkeyText() + " to select an area and record a GIF.", () =>
+            {
+                try { StartSelection(); } catch { }
+            });
         }
 
         private void RegisterRecordingHotkey(bool showError)
@@ -233,8 +257,7 @@ namespace GifMaker
         {
             try
             {
-                _recorder = new Recorder(rect, fps, _settings.MaxDurationSeconds, _settings.CaptureScalePercent,
-                    string.Equals(_settings.ColorMode, "Reduced", StringComparison.OrdinalIgnoreCase));
+                _recorder = new Recorder(rect, fps, _settings.MaxDurationSeconds, _settings.CaptureScalePercent, _settings.GifColors);
                 _recorder.RecordingStopped += (s, e) =>
                 {
                     // no-op; handled by stop call
@@ -486,14 +509,23 @@ namespace GifMaker
             try
             {
                 rec.Stop();
+                PlayNotify();
+
                 string outDir = _settings.ResolveOutputFolder();
                 Directory.CreateDirectory(outDir);
                 string fileName = "gif_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".gif";
                 string path = Path.Combine(outDir, fileName);
                 rec.SaveGif(path);
-                PlayNotify();
-                if (!maxTimeReached)
-                    ShowBalloon("GIF saved", path);
+
+                string savedPath = path;
+                ShowBalloon("GIF saved", path, () =>
+                {
+                    try
+                    {
+                        OpenFolderAndSelectFile(savedPath);
+                    }
+                    catch { }
+                });
             }
             catch (Exception ex)
             {
@@ -551,6 +583,42 @@ namespace GifMaker
             catch { }
         }
 
+
+
+        private static void OpenFolderAndSelectFile(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath)) return;
+
+            if (File.Exists(filePath))
+            {
+                IntPtr pidl = IntPtr.Zero;
+                try
+                {
+                    uint attrs;
+                    int hr = SHParseDisplayName(filePath, IntPtr.Zero, out pidl, 0, out attrs);
+                    if (hr == 0 && pidl != IntPtr.Zero)
+                    {
+                        hr = SHOpenFolderAndSelectItems(pidl, 0, null, 0);
+                        if (hr == 0) return;
+                    }
+                }
+                finally
+                {
+                    if (pidl != IntPtr.Zero) CoTaskMemFree(pidl);
+                }
+
+                // Fallback
+                Process.Start("explorer.exe", "/select,\"" + filePath + "\"");
+                return;
+            }
+
+            string dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+            {
+                Process.Start("explorer.exe", "\"" + dir + "\"");
+            }
+        }
+
         private void OpenGifsFolder()
         {
             try
@@ -600,8 +668,14 @@ namespace GifMaker
 
         private void ShowBalloon(string title, string text)
         {
+            ShowBalloon(title, text, null);
+        }
+
+        private void ShowBalloon(string title, string text, Action onClick)
+        {
             try
             {
+                _balloonClickAction = onClick;
                 _tray.BalloonTipTitle = title;
                 _tray.BalloonTipText = text;
                 _tray.ShowBalloonTip(3000);

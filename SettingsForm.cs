@@ -117,7 +117,7 @@ namespace GifMaker
             lblDurHint.ForeColor = Color.DimGray;
 
             Label lblScale = new Label();
-            lblScale.Text = "GIF size/quality:";
+            lblScale.Text = "GIF scale:";
             lblScale.Left = 12;
             lblScale.Top = 205;
             lblScale.Width = 130;
@@ -129,7 +129,8 @@ namespace GifMaker
             _scaleBox.DropDownStyle = ComboBoxStyle.DropDownList;
             _scaleBox.Items.Add("100% (default)");
             _scaleBox.Items.Add("75%");
-            _scaleBox.Items.Add("50% (smaller)");
+            _scaleBox.Items.Add("50%");
+            _scaleBox.Items.Add("25%");
             SelectScale(_settings.CaptureScalePercent);
 
             Label lblColor = new Label();
@@ -143,9 +144,12 @@ namespace GifMaker
             _colorBox.Top = 202;
             _colorBox.Width = 120;
             _colorBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            _colorBox.Items.Add("Full (default)");
-            _colorBox.Items.Add("Reduced");
-            SelectColorMode(_settings.ColorMode);
+            _colorBox.Items.Add("256 (max)");
+            _colorBox.Items.Add("128");
+            _colorBox.Items.Add("64");
+            _colorBox.Items.Add("32");
+            _colorBox.Items.Add("16");
+            SelectGifColors(_settings.GifColors);
 
             Label lblSound = new Label();
             lblSound.Text = "Notification sound:";
@@ -310,6 +314,7 @@ namespace GifMaker
         {
             if (percent == 75) _scaleBox.SelectedIndex = 1;
             else if (percent == 50) _scaleBox.SelectedIndex = 2;
+            else if (percent == 25) _scaleBox.SelectedIndex = 3;
             else _scaleBox.SelectedIndex = 0;
         }
 
@@ -319,21 +324,33 @@ namespace GifMaker
             string s = _scaleBox.SelectedItem.ToString();
             if (s.StartsWith("75")) return 75;
             if (s.StartsWith("50")) return 50;
+            if (s.StartsWith("25")) return 25;
             return 100;
         }
 
-        private void SelectColorMode(string mode)
+        private void SelectGifColors(int colors)
         {
-            if (string.Equals(mode, "Reduced", StringComparison.OrdinalIgnoreCase))
-                _colorBox.SelectedIndex = 1;
-            else
-                _colorBox.SelectedIndex = 0;
+            switch (colors)
+            {
+                case 128: _colorBox.SelectedIndex = 1; break;
+                case 64: _colorBox.SelectedIndex = 2; break;
+                case 32: _colorBox.SelectedIndex = 3; break;
+                case 16: _colorBox.SelectedIndex = 4; break;
+                default: _colorBox.SelectedIndex = 0; break;
+            }
         }
 
-        private string ReadColorMode()
+        private int ReadGifColors()
         {
-            if (_colorBox != null && _colorBox.SelectedIndex == 1) return "Reduced";
-            return "Full";
+            if (_colorBox == null) return 256;
+            switch (_colorBox.SelectedIndex)
+            {
+                case 1: return 128;
+                case 2: return 64;
+                case 3: return 32;
+                case 4: return 16;
+                default: return 256;
+            }
         }
 
         private void HotkeyBox_KeyDown(object sender, KeyEventArgs e)
@@ -559,7 +576,7 @@ namespace GifMaker
             string outFolder = _outputBox.Text.Trim();
             string trayIconPath = _trayIconBox != null ? _trayIconBox.Text.Trim() : (_settings.TrayIconPath ?? "");
             int scale = ReadScalePercent();
-            string colorMode = ReadColorMode();
+            int gifColors = ReadGifColors();
 
             if (!ValidateTrayIconPath(trayIconPath, true))
             {
@@ -575,7 +592,7 @@ namespace GifMaker
             _settings.OutputFolder = outFolder;
             _settings.TrayIconPath = trayIconPath;
             _settings.CaptureScalePercent = scale;
-            _settings.ColorMode = colorMode;
+            _settings.GifColors = gifColors;
             _settings.Normalize();
             _settings.Save();
 

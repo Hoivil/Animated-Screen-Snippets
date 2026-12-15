@@ -22,7 +22,7 @@ namespace GifMaker
         private readonly int _frameDelayMs;
         private readonly int _maxFrames;
         private readonly int _scalePercent;
-        private readonly bool _reduceColors;
+        private readonly int _gifColors;
         private int _capturing; // 0/1 guard to prevent overlap
         private int _limitFired;
         private bool _recording;
@@ -47,15 +47,15 @@ namespace GifMaker
         {
         }
 
-        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds) : this(bounds, fps, maxDurationSeconds, 100, false)
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds) : this(bounds, fps, maxDurationSeconds, 100, 256)
         {
         }
 
-        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent) : this(bounds, fps, maxDurationSeconds, scalePercent, false)
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent) : this(bounds, fps, maxDurationSeconds, scalePercent, 256)
         {
         }
 
-        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, bool reduceColors)
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, int gifColors)
         {
             // Normalize bounds to at least 2x2
             int w = Math.Max(2, bounds.Width);
@@ -71,7 +71,9 @@ namespace GifMaker
             if (scalePercent != 100 && scalePercent != 75 && scalePercent != 50) scalePercent = 100;
 
             _scalePercent = scalePercent;
-            _reduceColors = reduceColors;
+            _gifColors = gifColors;
+            if (_gifColors != 256 && _gifColors != 128 && _gifColors != 64 && _gifColors != 32 && _gifColors != 16)
+                _gifColors = 256;
             _frames = new List<Bitmap>();
             _frameTimesMs = new List<long>();
             _sw = new Stopwatch();
@@ -152,10 +154,7 @@ namespace GifMaker
                     finalBmp = scaled;
                 }
 
-                if (_reduceColors)
-                {
-                    try { Posterize(finalBmp); } catch { }
-                }
+                // No posterization here; palette size is controlled by GIF encoder.
 
                 lock (_frames)
                 {
@@ -196,47 +195,9 @@ namespace GifMaker
             string dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
-            ImageCodecInfo gifEncoder = GetEncoder(ImageFormat.Gif);
-            if (gifEncoder == null)
-                throw new InvalidOperationException("GIF encoder not found.");
-
             int[] delays = BuildFrameDelaysHundredths(timesCopy, framesCopy.Count, _frameDelayMs);
 
-            if (framesCopy.Count == 1)
-            {
-                framesCopy[0].Save(path, ImageFormat.Gif);
-                PatchGifLoop(path, 0);
-                return;
-            }
-
-            EncoderParameters epMulti = new EncoderParameters(1);
-            epMulti.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.MultiFrame);
-
-            EncoderParameters epFrame = new EncoderParameters(1);
-            epFrame.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.FrameDimensionTime);
-
-            EncoderParameters epFlush = new EncoderParameters(1);
-            epFlush.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.Flush);
-
-            PropertyItem delayItem = CreateDelayPropertyItem(delays);
-            framesCopy[0].SetPropertyItem(delayItem);
-
-            try
-            {
-                PropertyItem loopItem = CreateLoopPropertyItem(0);
-                framesCopy[0].SetPropertyItem(loopItem);
-            }
-            catch { }
-
-            framesCopy[0].Save(path, gifEncoder, epMulti);
-
-            for (int i = 1; i < framesCopy.Count; i++)
-            {
-                framesCopy[0].SaveAdd(framesCopy[i], epFrame);
-            }
-
-            framesCopy[0].SaveAdd(epFlush);
-            PatchGifLoop(path, 0);
+            GifEncoder.Save(framesCopy, delays, path, _gifColors);
         }
 
         private static int[] BuildFrameDelaysHundredths(List<long> timesMs, int frameCount, int fallbackMs)

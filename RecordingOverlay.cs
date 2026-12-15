@@ -203,7 +203,7 @@ namespace GifMaker
             rgn.Exclude(inner);
             rgn.Union(_widthLabelRectLocal);
             rgn.Union(_heightLabelRectLocal);
-            rgn.Union(new Rectangle(_recordRectLocal.Left - 2, _recordRectLocal.Top - 34, 90, 30));
+            rgn.Union(new Rectangle(_recordRectLocal.Left - 4, _recordRectLocal.Top - 50, 120, 48));
 
             // When Alt is held, allow grabbing anywhere inside the frame.
             if (_insideDragEnabled)
@@ -343,15 +343,19 @@ namespace GifMaker
 
 
 
-            // REC badge with blinking dot
+            // REC badge with blinking dot + small dimensions
             string label = "REC";
+            string dimLabel = _recordRectScreen.Width.ToString() + " x " + _recordRectScreen.Height.ToString();
             using (Font f = new Font("Segoe UI", 8, FontStyle.Bold))
+            using (Font dimFont = new Font("Segoe UI", 7, FontStyle.Regular))
             using (SolidBrush bg = new SolidBrush(Color.FromArgb(210, 180, 30, 30)))
             using (SolidBrush fg = new SolidBrush(Color.White))
+            using (SolidBrush dimFg = new SolidBrush(Color.FromArgb(220, 255, 220, 220)))
             using (SolidBrush dotBrush = new SolidBrush(Color.FromArgb(_blinkOn ? 255 : 60, 255, 255, 255)))
             using (Pen badgeBorder = new Pen(Color.FromArgb(160, 255, 120, 120), 1))
             {
                 SizeF sz = g.MeasureString(label, f);
+                SizeF dimSz = g.MeasureString(dimLabel, dimFont);
                 int dotSize = 7;
                 float padX = 6;
                 float padY = 3;
@@ -359,7 +363,17 @@ namespace GifMaker
                 float totalH = sz.Height + padY;
                 float lx = r.Left;
                 float ly = r.Top - totalH - 6;
-                if (ly < 2) ly = 2;
+                if (ly < dimSz.Height + 4) ly = dimSz.Height + 4;
+
+                // small dimensions above badge
+                float dimX = lx;
+                float dimY = ly - dimSz.Height - 2;
+                if (dimY < 1) dimY = 1;
+                using (SolidBrush dimBg = new SolidBrush(Color.FromArgb(140, 0, 0, 0)))
+                {
+                    g.FillRectangle(dimBg, dimX - 2, dimY - 1, dimSz.Width + 4, dimSz.Height + 2);
+                }
+                g.DrawString(dimLabel, dimFont, dimFg, dimX, dimY);
 
                 RectangleF badge = new RectangleF(lx, ly, totalW, totalH);
                 int radius = 4;

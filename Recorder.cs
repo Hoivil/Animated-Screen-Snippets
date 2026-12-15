@@ -55,7 +55,8 @@ namespace GifRec
             public int Button; // 0=left,1=right,2=middle
             public int X;
             public int Y;
-            public long StartMs;
+            public long PressMs;
+            public long ReleaseMs; // -1 while held
         }
 
         // Global palette built from first frame (keeps memory low by encoding frames immediately)
@@ -635,14 +636,28 @@ namespace GifRec
 
             lock (_clickLock)
             {
-                if (left && !_prevLeftDown) _clickEffects.Add(new ClickFx { Button = 0, X = lx, Y = ly, StartMs = nowMs });
-                if (right && !_prevRightDown) _clickEffects.Add(new ClickFx { Button = 1, X = lx, Y = ly, StartMs = nowMs });
-                if (middle && !_prevMiddleDown) _clickEffects.Add(new ClickFx { Button = 2, X = lx, Y = ly, StartMs = nowMs });
+                if (left && !_prevLeftDown) _clickEffects.Add(new ClickFx { Button = 0, X = lx, Y = ly, PressMs = nowMs, ReleaseMs = -1 });
+                if (right && !_prevRightDown) _clickEffects.Add(new ClickFx { Button = 1, X = lx, Y = ly, PressMs = nowMs, ReleaseMs = -1 });
+                if (middle && !_prevMiddleDown) _clickEffects.Add(new ClickFx { Button = 2, X = lx, Y = ly, PressMs = nowMs, ReleaseMs = -1 });
+
+                if (!left && _prevLeftDown) MarkRelease(0, nowMs, lx, ly);
+                if (!right && _prevRightDown) MarkRelease(1, nowMs, lx, ly);
+                if (!middle && _prevMiddleDown) MarkRelease(2, nowMs, lx, ly);
+
                 _prevLeftDown = left; _prevRightDown = right; _prevMiddleDown = middle;
 
                 for (int i = _clickEffects.Count - 1; i >= 0; i--)
                 {
-                    if (nowMs - _clickEffects[i].StartMs > 900) _clickEffects.RemoveAt(i);
+                    ClickFx fx = _clickEffects[i];
+                    if (fx.ReleaseMs < 0)
+                    {
+                        // follow cursor while held
+                        fx.X = lx;
+                        fx.Y = ly;
+                    }
+
+                    if (fx.ReleaseMs >= 0 && (nowMs - fx.ReleaseMs) > 700) _clickEffects.RemoveAt(i);
+                    else if (fx.ReleaseMs < 0 && (nowMs - fx.PressMs) > 5000) _clickEffects.RemoveAt(i); // safety
                 }
 
                 for (int i = 0; i < _clickEffects.Count; i++)
@@ -651,6 +666,20 @@ namespace GifRec
                 }
             }
             g.SmoothingMode = oldSmooth;
+        }
+
+        private void MarkRelease(int button, long nowMs, int x, int y)
+        {
+            for (int i = _clickEffects.Count - 1; i >= 0; i--)
+            {
+                if (_clickEffects[i].Button == button && _clickEffects[i].ReleaseMs < 0)
+                {
+                    _clickEffects[i].ReleaseMs = nowMs;
+                    _clickEffects[i].X = x;
+                    _clickEffects[i].Y = y;
+                    return;
+                }
+            }
         }
 
         private Color GetClickColor(int button)
@@ -663,56 +692,96 @@ namespace GifRec
         private void DrawClickFx(Graphics g, ClickFx fx, long nowMs)
         {
             Color baseColor = GetClickColor(fx.Button);
-            float ageMs = nowMs - fx.StartMs;
-            if (ageMs < 0) ageMs = 0;
-            float t = ageMs / 650f;
-            if (t > 1f) t = 1f;
-            float ease = 1f - (float)Math.Pow(1f - t, 3);
 
-            float alpha = 220f * (1f - t);
-            if (alpha < 0) alpha = 0;
-            float radius = 8f + 28f * ease;
-            float stroke = 2.5f - 1.2f * t;
-            if (stroke < 1f) stroke = 1f;
-            int a = (int)alpha;
-            if (a > 255) a = 255;
-            using (Pen p = new Pen(Color.FromArgb(a, baseColor), stroke))
+            if (fx.ReleaseMs < 0)
             {
-                g.DrawEllipse(p, fx.X - radius, fx.Y - radius, radius * 2f, radius * 2f);
-            }
+                // Press/hold: inward ripple, then hold a small colored indicator that follows cursor.
+                float age = nowMs - fx.PressMs;
+                if (age < 0) age = 0;
+                float t = age / 180f;
+                if (t > 1f) t = 1f;
+                float ease = 1f - (float)Math.Pow(1f - t, 3);
 
-            int fillA = (int)(50f * (1f - t));
-            if (fillA > 0)
-            {
-                using (SolidBrush b = new SolidBrush(Color.FromArgb(fillA, baseColor)))
+                float startR = 22f;
+                float holdR = 8.5f;
+                float r = startR + (holdR - startR) * ease;
+
+                int ringA = (int)(170 * (1f - t * 0.75f));
+                if (ringA < 40) ringA = 40;
+                using (Pen p = new Pen(Color.FromArgb(ringA, baseColor), 2f))
                 {
-                    float r2 = radius * 0.55f;
-                    g.FillEllipse(b, fx.X - r2, fx.Y - r2, r2 * 2f, r2 * 2f);
+                    g.DrawEllipse(p, fx.X - r, fx.Y - r, r * 2f, r * 2f);
+                }
+
+                float pulse = 1f + 0.05f * (float)Math.Sin(age / 120f);
+                float hr = holdR * pulse;
+                using (Pen p2 = new Pen(Color.FromArgb(235, baseColor), 2f))
+                {
+                    g.DrawEllipse(p2, fx.X - hr, fx.Y - hr, hr * 2f, hr * 2f);
+                }
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(55, baseColor)))
+                {
+                    g.FillEllipse(b, fx.X - hr, fx.Y - hr, hr * 2f, hr * 2f);
+                }
+                using (SolidBrush dot = new SolidBrush(Color.FromArgb(220, Color.White)))
+                {
+                    g.FillEllipse(dot, fx.X - 2f, fx.Y - 2f, 4f, 4f);
                 }
             }
-
-            float t2 = (ageMs - 70f) / 650f;
-            if (t2 > 0f)
+            else
             {
-                if (t2 > 1f) t2 = 1f;
-                float ease2 = 1f - (float)Math.Pow(1f - t2, 3);
-                float radius2 = 6f + 22f * ease2;
-                int a2 = (int)(140f * (1f - t2));
-                if (a2 > 0)
+                // Release: outward ripple.
+                float ageMs = nowMs - fx.ReleaseMs;
+                if (ageMs < 0) ageMs = 0;
+                float t = ageMs / 650f;
+                if (t > 1f) t = 1f;
+                float ease = 1f - (float)Math.Pow(1f - t, 3);
+
+                float alpha = 220f * (1f - t);
+                if (alpha < 0) alpha = 0;
+                float radius = 8f + 28f * ease;
+                float stroke = 2.5f - 1.2f * t;
+                if (stroke < 1f) stroke = 1f;
+                int a = (int)alpha;
+                if (a > 255) a = 255;
+                using (Pen p = new Pen(Color.FromArgb(a, baseColor), stroke))
                 {
-                    using (Pen p2 = new Pen(Color.FromArgb(a2, baseColor), 1.5f))
+                    g.DrawEllipse(p, fx.X - radius, fx.Y - radius, radius * 2f, radius * 2f);
+                }
+
+                int fillA = (int)(45f * (1f - t));
+                if (fillA > 0)
+                {
+                    using (SolidBrush b = new SolidBrush(Color.FromArgb(fillA, baseColor)))
                     {
-                        g.DrawEllipse(p2, fx.X - radius2, fx.Y - radius2, radius2 * 2f, radius2 * 2f);
+                        float r2 = radius * 0.55f;
+                        g.FillEllipse(b, fx.X - r2, fx.Y - r2, r2 * 2f, r2 * 2f);
                     }
                 }
-            }
 
-            int dotA = (int)(200f * (1f - t));
-            if (dotA > 0)
-            {
-                using (SolidBrush db = new SolidBrush(Color.FromArgb(dotA, Color.White)))
+                float t2 = (ageMs - 70f) / 650f;
+                if (t2 > 0f)
                 {
-                    g.FillEllipse(db, fx.X - 2f, fx.Y - 2f, 4f, 4f);
+                    if (t2 > 1f) t2 = 1f;
+                    float ease2 = 1f - (float)Math.Pow(1f - t2, 3);
+                    float radius2 = 6f + 22f * ease2;
+                    int a2 = (int)(140f * (1f - t2));
+                    if (a2 > 0)
+                    {
+                        using (Pen p2 = new Pen(Color.FromArgb(a2, baseColor), 1.5f))
+                        {
+                            g.DrawEllipse(p2, fx.X - radius2, fx.Y - radius2, radius2 * 2f, radius2 * 2f);
+                        }
+                    }
+                }
+
+                int dotA = (int)(200f * (1f - t));
+                if (dotA > 0)
+                {
+                    using (SolidBrush db = new SolidBrush(Color.FromArgb(dotA, Color.White)))
+                    {
+                        g.FillEllipse(db, fx.X - 2f, fx.Y - 2f, 4f, 4f);
+                    }
                 }
             }
         }
@@ -809,16 +878,72 @@ namespace GifRec
                 int bgA = (int)(170 * alphaMul);
                 int borderA = (int)(220 * alphaMul);
                 int textA = (int)(240 * alphaMul);
+                Color textColor = Color.FromArgb(textA, 255, 255, 255);
+                Color borderColor = Color.FromArgb(borderA, 255, 255, 255);
+
+                // Easter eggs
+                bool ryukEgg = false;
+                if (IsVladEasterEggPressed())
+                {
+                    Color egg = GetVladEasterEggColor(nowMs);
+                    textColor = Color.FromArgb(textA, egg.R, egg.G, egg.B);
+                    borderColor = Color.FromArgb(borderA, egg.R, egg.G, egg.B);
+                }
+                else if (IsRyukEasterEggPressed())
+                {
+                    ryukEgg = true;
+                    Color egg = GetRyukEasterEggColor(nowMs);
+                    textColor = Color.FromArgb(textA, egg.R, egg.G, egg.B);
+                    borderColor = Color.FromArgb(borderA, egg.R, egg.G, egg.B);
+                }
+
                 RectangleF rect = new RectangleF(x, y, boxW, boxH);
                 int radius = (int)(8 * baseScale);
                 using (System.Drawing.Drawing2D.GraphicsPath path = RoundedRectPath(rect, radius))
                 using (SolidBrush bg = new SolidBrush(Color.FromArgb(bgA, 20, 20, 20)))
-                using (Pen border = new Pen(Color.FromArgb(borderA, 255, 255, 255), 1f))
-                using (SolidBrush fg = new SolidBrush(Color.FromArgb(textA, 255, 255, 255)))
+                using (Pen border = new Pen(borderColor, 1f))
+                using (SolidBrush fg = new SolidBrush(textColor))
                 {
                     g.FillPath(bg, path);
                     g.DrawPath(border, path);
                     g.DrawString(_keysDisplay, font, fg, rect, new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
+                }
+
+                if (ryukEgg)
+                {
+                    float t = (nowMs % 500) / 500f;
+                    float pop = 1f + 0.18f * (float)Math.Sin(t * Math.PI * 2.0);
+                    float heartSize = 14f * baseScale * pop;
+                    float hx = x + boxW + 10f * baseScale + heartSize * 0.25f;
+                    float hy = y + boxH / 2f;
+                    int heartA = (int)(230 * alphaMul);
+                    Color heartColor = Color.FromArgb(heartA, 255, 70, 110);
+                    DrawHeart(g, hx, hy, heartSize, heartColor);
+                }
+            }
+        }
+
+        private static void DrawHeart(Graphics g, float cx, float cy, float size, Color color)
+        {
+            // Simple heart made of two bezier lobes
+            float s = size;
+            using (System.Drawing.Drawing2D.GraphicsPath path = new System.Drawing.Drawing2D.GraphicsPath())
+            {
+                float top = cy - s * 0.25f;
+                path.AddBezier(
+                    cx, top + s * 0.30f,
+                    cx - s * 0.50f, top - s * 0.20f,
+                    cx - s * 0.55f, top + s * 0.35f,
+                    cx, top + s * 0.85f);
+                path.AddBezier(
+                    cx, top + s * 0.85f,
+                    cx + s * 0.55f, top + s * 0.35f,
+                    cx + s * 0.50f, top - s * 0.20f,
+                    cx, top + s * 0.30f);
+                path.CloseFigure();
+                using (SolidBrush b = new SolidBrush(color))
+                {
+                    g.FillPath(b, path);
                 }
             }
         }
@@ -841,6 +966,9 @@ namespace GifRec
             return path;
         }
 
+        private static readonly System.Collections.Generic.List<int> _pressedKeyOrder = new System.Collections.Generic.List<int>();
+        private static readonly object _pressedKeyOrderLock = new object();
+
         private static string GetPressedKeysText()
         {
             bool ctrl = (GetAsyncKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
@@ -848,70 +976,233 @@ namespace GifRec
             bool alt = (GetAsyncKeyState(0x12) & 0x8000) != 0; // VK_MENU
             bool win = (GetAsyncKeyState(0x5B) & 0x8000) != 0 || (GetAsyncKeyState(0x5C) & 0x8000) != 0;
 
+            // Track non-modifier keys in press order.
+            System.Collections.Generic.HashSet<int> down = new System.Collections.Generic.HashSet<int>();
+            System.Collections.Generic.List<int> candidates = new System.Collections.Generic.List<int>();
+            for (int k = 0x41; k <= 0x5A; k++) candidates.Add(k); // A-Z
+            for (int k = 0x30; k <= 0x39; k++) candidates.Add(k); // 0-9
+            for (int k = 0x70; k <= 0x87; k++) candidates.Add(k); // F1-F24
+            int[] specialsKeys = new int[] {
+                0x0D,0x1B,0x09,0x20,0x08,0x2E,0x2D,0x24,0x23,0x21,0x22,0x25,0x26,0x27,0x28,
+                0xBD,0xBB,0xDB,0xDD,0xDC,0xBA,0xDE,0xBC,0xBE,0xBF,0xC0
+            };
+            for (int i = 0; i < specialsKeys.Length; i++) candidates.Add(specialsKeys[i]);
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                int k = candidates[i];
+                if ((GetAsyncKeyState(k) & 0x8000) != 0) down.Add(k);
+            }
+
+            lock (_pressedKeyOrderLock)
+            {
+                for (int i = _pressedKeyOrder.Count - 1; i >= 0; i--)
+                {
+                    if (!down.Contains(_pressedKeyOrder[i])) _pressedKeyOrder.RemoveAt(i);
+                }
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    int k = candidates[i];
+                    if (down.Contains(k) && !_pressedKeyOrder.Contains(k)) _pressedKeyOrder.Add(k);
+                }
+            }
+
             System.Collections.Generic.List<string> parts = new System.Collections.Generic.List<string>();
             if (ctrl) parts.Add("Ctrl");
             if (shift) parts.Add("Shift");
             if (alt) parts.Add("Alt");
             if (win) parts.Add("Win");
 
+            System.Collections.Generic.Dictionary<int, string> specialLabels = new System.Collections.Generic.Dictionary<int, string>();
+            specialLabels[0x0D] = "Enter"; specialLabels[0x1B] = "Esc"; specialLabels[0x09] = "Tab"; specialLabels[0x20] = "Space";
+            specialLabels[0x08] = "Backspace"; specialLabels[0x2E] = "Del"; specialLabels[0x2D] = "Ins"; specialLabels[0x24] = "Home";
+            specialLabels[0x23] = "End"; specialLabels[0x21] = "PgUp"; specialLabels[0x22] = "PgDn"; specialLabels[0x25] = "Left";
+            specialLabels[0x26] = "Up"; specialLabels[0x27] = "Right"; specialLabels[0x28] = "Down";
+            specialLabels[0xBD] = "-"; specialLabels[0xBB] = "="; specialLabels[0xDB] = "["; specialLabels[0xDD] = "]";
+            specialLabels[0xDC] = "\\"; specialLabels[0xBA] = ";"; specialLabels[0xDE] = "'"; specialLabels[0xBC] = ",";
+            specialLabels[0xBE] = "."; specialLabels[0xBF] = "/"; specialLabels[0xC0] = "`";
+
             System.Collections.Generic.List<string> keys = new System.Collections.Generic.List<string>();
             int maxKeys = 4;
+            lock (_pressedKeyOrderLock)
+            {
+                for (int i = 0; i < _pressedKeyOrder.Count && keys.Count < maxKeys; i++)
+                {
+                    int k = _pressedKeyOrder[i];
+                    if ((GetAsyncKeyState(k) & 0x8000) == 0) continue;
 
-            for (int k = 0x41; k <= 0x5A && keys.Count < maxKeys; k++) // A-Z
-            {
-                if ((GetAsyncKeyState(k) & 0x8000) != 0) keys.Add(((char)k).ToString());
-            }
-            for (int k = 0x30; k <= 0x39 && keys.Count < maxKeys; k++) // 0-9
-            {
-                if ((GetAsyncKeyState(k) & 0x8000) != 0) keys.Add(((char)k).ToString());
-            }
-            for (int k = 0x70; k <= 0x87 && keys.Count < maxKeys; k++) // F1-F24
-            {
-                if ((GetAsyncKeyState(k) & 0x8000) != 0) keys.Add("F" + (k - 0x70 + 1).ToString());
-            }
-
-            System.Collections.Generic.KeyValuePair<int, string>[] specials = new System.Collections.Generic.KeyValuePair<int, string>[]
-            {
-                new System.Collections.Generic.KeyValuePair<int,string>(0x0D, "Enter"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x1B, "Esc"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x09, "Tab"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x20, "Space"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x08, "Backspace"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x2E, "Del"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x2D, "Ins"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x24, "Home"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x23, "End"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x21, "PgUp"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x22, "PgDn"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x25, "Left"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x26, "Up"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x27, "Right"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0x28, "Down"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0xBD, "-"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0xBB, "="),
-                new System.Collections.Generic.KeyValuePair<int,string>(0xDB, "["),
-                new System.Collections.Generic.KeyValuePair<int,string>(0xDD, "]"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0xDC, "\\"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0xBA, ";"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0xDE, "'"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0xBC, ","),
-                new System.Collections.Generic.KeyValuePair<int,string>(0xBE, "."),
-                new System.Collections.Generic.KeyValuePair<int,string>(0xBF, "/"),
-                new System.Collections.Generic.KeyValuePair<int,string>(0xC0, "`"),
-            };
-            for (int i = 0; i < specials.Length && keys.Count < maxKeys; i++)
-            {
-                if ((GetAsyncKeyState(specials[i].Key) & 0x8000) != 0) keys.Add(specials[i].Value);
+                    if (k >= 0x41 && k <= 0x5A)
+                    {
+                        string ch = VkToChar(k);
+                        if (string.IsNullOrEmpty(ch)) ch = ((char)k).ToString();
+                        if (ch.Length == 1 && char.IsControl(ch[0])) ch = ((char)k).ToString();
+                        keys.Add(ch.ToUpperInvariant());
+                    }
+                    else if (k >= 0x30 && k <= 0x39)
+                    {
+                        string ch = VkToChar(k);
+                        if (string.IsNullOrEmpty(ch) || (ch.Length == 1 && char.IsControl(ch[0]))) ch = ((char)k).ToString();
+                        keys.Add(ch);
+                    }
+                    else if (k >= 0x70 && k <= 0x87)
+                    {
+                        keys.Add("F" + (k - 0x70 + 1).ToString());
+                    }
+                    else if (specialLabels.ContainsKey(k))
+                    {
+                        string label = specialLabels[k];
+                        if (k >= 0xBA)
+                        {
+                            string ch = VkToChar(k);
+                            if (!string.IsNullOrEmpty(ch) && !(ch.Length == 1 && char.IsControl(ch[0])))
+                                label = ch;
+                        }
+                        keys.Add(label);
+                    }
+                }
             }
 
-            if (keys.Count == 0)
-            {
-                // only modifiers pressed -> don't show
-                return "";
-            }
+            if (keys.Count == 0) return "";
 
             for (int i = 0; i < keys.Count; i++) parts.Add(keys[i]);
             return string.Join(" + ", parts.ToArray());
+        }
+
+        private static bool IsVladEasterEggPressed()
+        {
+            // Easter egg: hold В, Л, А, Д simultaneously (Russian layout)
+            bool hasV = false, hasL = false, hasA = false, hasD = false;
+            for (int k = 0x41; k <= 0x5A; k++) // A-Z VKs
+            {
+                if ((GetAsyncKeyState(k) & 0x8000) == 0) continue;
+                string ch = VkToChar(k);
+                if (string.IsNullOrEmpty(ch)) continue;
+                string n = ch.ToLowerInvariant();
+                if (n == "в") hasV = true;
+                else if (n == "л") hasL = true;
+                else if (n == "а") hasA = true;
+                else if (n == "д") hasD = true;
+            }
+            return hasV && hasL && hasA && hasD;
+        }
+
+        private static bool IsRyukEasterEggPressed()
+        {
+            // Easter egg: hold "рюк"/"РЮК" (RU) or "ryuk"/"RYUK" (EN)
+            bool hasR = false, hasYu = false, hasK = false; // р, ю, к
+            bool hasRLatin = false, hasY = false, hasU = false, hasKLatin = false;
+
+            System.Collections.Generic.List<int> keysToCheck = new System.Collections.Generic.List<int>();
+            for (int k = 0x41; k <= 0x5A; k++) keysToCheck.Add(k); // A-Z
+            int[] oem = new int[] { 0xBA,0xBB,0xBC,0xBD,0xBE,0xBF,0xC0,0xDB,0xDC,0xDD,0xDE };
+            for (int i = 0; i < oem.Length; i++) keysToCheck.Add(oem[i]);
+
+            for (int i = 0; i < keysToCheck.Count; i++)
+            {
+                int k = keysToCheck[i];
+                if ((GetAsyncKeyState(k) & 0x8000) == 0) continue;
+                string ch = VkToChar(k);
+                if (string.IsNullOrEmpty(ch)) continue;
+                string n = ch.ToLowerInvariant();
+                if (n == "р") hasR = true;
+                if (n == "ю") hasYu = true;
+                if (n == "к") hasK = true;
+                if (n == "r") hasRLatin = true;
+                if (n == "y") hasY = true;
+                if (n == "u") hasU = true;
+                if (n == "k") hasKLatin = true;
+            }
+            bool ru = hasR && hasYu && hasK;
+            bool en = hasRLatin && hasY && hasU && hasKLatin;
+            return ru || en;
+        }
+
+        private static Color GetVladEasterEggColor(long nowMs)
+        {
+            // Shift through orange, mint, red
+            Color[] colors = new Color[]
+            {
+                Color.FromArgb(255, 165, 60),   // orange
+                Color.FromArgb(90, 255, 190),   // mint
+                Color.FromArgb(255, 80, 80)     // red
+            };
+            float cycle = 900f;
+            float p = (nowMs % (long)cycle) / cycle; // 0..1
+            float seg = p * colors.Length;
+            int i = (int)seg;
+            int j = (i + 1) % colors.Length;
+            float t = seg - i;
+            t = t * t * (3f - 2f * t);
+            int r = (int)(colors[i].R + (colors[j].R - colors[i].R) * t);
+            int g = (int)(colors[i].G + (colors[j].G - colors[i].G) * t);
+            int b = (int)(colors[i].B + (colors[j].B - colors[i].B) * t);
+            if (r < 0) r = 0; if (r > 255) r = 255;
+            if (g < 0) g = 0; if (g > 255) g = 255;
+            if (b < 0) b = 0; if (b > 255) b = 255;
+            return Color.FromArgb(r, g, b);
+        }
+
+        private static Color GetRyukEasterEggColor(long nowMs)
+        {
+            // Shift through soft romantic red hues
+            Color[] colors = new Color[]
+            {
+                Color.FromArgb(255, 105, 135),  // soft rose
+                Color.FromArgb(255, 145, 170),  // blush pink
+                Color.FromArgb(220, 70, 100),   // romantic red
+                Color.FromArgb(255, 120, 150)   // warm pink-red
+            };
+            float cycle = 1100f;
+            float p = (nowMs % (long)cycle) / cycle; // 0..1
+            float seg = p * colors.Length;
+            int i = (int)seg;
+            int j = (i + 1) % colors.Length;
+            float t = seg - i;
+            t = t * t * (3f - 2f * t);
+            int r = (int)(colors[i].R + (colors[j].R - colors[i].R) * t);
+            int g = (int)(colors[i].G + (colors[j].G - colors[i].G) * t);
+            int b = (int)(colors[i].B + (colors[j].B - colors[i].B) * t);
+            if (r < 0) r = 0; if (r > 255) r = 255;
+            if (g < 0) g = 0; if (g > 255) g = 255;
+            if (b < 0) b = 0; if (b > 255) b = 255;
+            return Color.FromArgb(r, g, b);
+        }
+
+        private static string VkToChar(int vk)
+        {
+            try
+            {
+                byte[] keyState = new byte[256];
+                if (!GetKeyboardState(keyState)) return null;
+
+                // Ensure modifier states are reflected (GetKeyboardState usually does, but be safe)
+                // Leave as-is; ToUnicodeEx will use them.
+
+                IntPtr fg = GetForegroundWindow();
+                uint threadId = 0;
+                if (fg != IntPtr.Zero)
+                {
+                    uint procId;
+                    threadId = GetWindowThreadProcessId(fg, out procId);
+                }
+                IntPtr layout = GetKeyboardLayout(threadId);
+
+                uint scan = MapVirtualKeyEx((uint)vk, 0, layout);
+                System.Text.StringBuilder sb = new System.Text.StringBuilder(8);
+                int result = ToUnicodeEx((uint)vk, scan, keyState, sb, sb.Capacity, 0, layout);
+                if (result > 0)
+                {
+                    return sb.ToString(0, result);
+                }
+                // Dead key: call again to clear state side effects
+                if (result == -1)
+                {
+                    sb.Clear();
+                    ToUnicodeEx((uint)vk, scan, keyState, sb, sb.Capacity, 0, layout);
+                }
+            }
+            catch { }
+            return null;
         }
 
         private static void DrawCursor(Graphics g, Rectangle captureBounds)
@@ -977,6 +1268,24 @@ namespace GifRec
             public IntPtr hbmMask;
             public IntPtr hbmColor;
         }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetKeyboardState(byte[] lpKeyState);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetKeyboardLayout(uint idThread);
+
+        [DllImport("user32.dll")]
+        private static extern int ToUnicodeEx(uint wVirtKey, uint wScanCode, byte[] lpKeyState, [Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pwszBuff, int cchBuff, uint wFlags, IntPtr dwhkl);
+
+        [DllImport("user32.dll")]
+        private static extern uint MapVirtualKeyEx(uint uCode, uint uMapType, IntPtr dwhkl);
 
         [DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int vKey);

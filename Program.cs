@@ -173,12 +173,28 @@ namespace GifRec
                 return;
             }
 
+            bool overlayWasVisible = false;
+            try
+            {
+                if (_recordingOverlay != null && !_recordingOverlay.IsDisposed && _recordingOverlay.Visible)
+                {
+                    overlayWasVisible = true;
+                    _recordingOverlay.HideOverlay();
+                }
+            }
+            catch { }
+
             using (SettingsForm form = new SettingsForm(_settings))
             {
                 _settingsOpen = true;
                 try { _startItem.Enabled = false; } catch { }
                 try { form.ShowDialog(); }
                 finally { _settingsOpen = false; try { _startItem.Enabled = (_recorder == null || !_recorder.IsRecording); } catch { } }
+
+                if (overlayWasVisible)
+                {
+                    try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) _recordingOverlay.ShowOverlay(); } catch { }
+                }
 
                 if (form.Saved)
                 {
@@ -299,7 +315,23 @@ namespace GifRec
                     }
                 }
 
-                BeginRecording(rect, fps, ov);
+                if (_settings.AutoStartRecordingAfterSelection)
+                {
+                    BeginRecording(rect, fps, ov);
+                }
+                else
+                {
+                    // Keep drawn frame, but do not start recording by default.
+                    if (ov != null) { try { ov.Dispose(); } catch { } ov = null; }
+                    _lastFrameRect = rect;
+                    EnsureRecordingOverlay(rect);
+                    try { _recordingOverlay.MoveTo(rect); } catch { }
+                    try { _recordingOverlay.SetModeIdleEdit(); } catch { }
+                    try { _recordingOverlay.SetHotkeyText(_settings.HotkeyText()); } catch { }
+                    try { _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey); } catch { }
+                    try { _recordingOverlay.ShowOverlay(); } catch { }
+                    try { StartIdleHook(); } catch { }
+                }
             };
             _overlay.ShowOverlay();
         }

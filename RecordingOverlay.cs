@@ -129,6 +129,13 @@ namespace GifRec
             try { _fxOverlay.Show(); _fxOverlay.BringToFront(); _border.BringToFront(); } catch { }
         }
 
+        public void HideOverlay()
+        {
+            try { _border.Hide(); } catch { }
+            try { _fxOverlay.Hide(); } catch { }
+            try { Hide(); } catch { }
+        }
+
         public void SetInsideDragEnabled(bool enabled)
         {
             try { if (_border != null && !_border.IsDisposed) _border.SetInsideDragEnabled(enabled); } catch { }

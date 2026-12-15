@@ -15,6 +15,8 @@ namespace GifRec
         private TextBox _frameHotkeyBox;
         private uint _frameHkModifiers;
         private uint _frameHkKey;
+        private ComboBox _presetBox;
+        private bool _applyingPreset;
         private ComboBox _fpsBox;
         private NumericUpDown _durationBox;
         private ComboBox _soundBox;
@@ -33,9 +35,9 @@ namespace GifRec
         private string _clickColorMiddle;
         private ComboBox _languageBox;
         private TextBox _outputBox;
-        private TextBox _trayIconBox;
         private Panel _advancedPanel;
         private CheckBox _showAdvancedBox;
+        private CheckBox _autoStartAfterSelectionBox;
         private Label _heartLabel;
         private Timer _heartTimer;
         private int _heartTick;
@@ -58,11 +60,11 @@ namespace GifRec
             Font = SystemFonts.MessageBoxFont;
             AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.Sizable;
-            StartPosition = FormStartPosition.Manual;
+            StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = true;
             MinimizeBox = false;
             ShowInTaskbar = false;
-            TopMost = true;
+            TopMost = false;
             AutoScroll = true;
             ClientSize = new Size(740, 640);
             MinimumSize = new Size(740, 500);
@@ -70,6 +72,27 @@ namespace GifRec
             int left = 12;
             int inputLeft = 170;
             int y = 14;
+
+            // --- Preset ---
+            Label lblPreset = new Label();
+            lblPreset.Text = (_settings.Language == "ru") ? "Пресет качества:" : "Quality preset:";
+            lblPreset.Left = left; lblPreset.Top = y + 3; lblPreset.Width = 150;
+
+            _presetBox = new ComboBox();
+            _presetBox.Left = inputLeft; _presetBox.Top = y; _presetBox.Width = 160;
+            _presetBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _presetBox.Items.Add("Custom");
+            _presetBox.Items.Add("Very Low");
+            _presetBox.Items.Add("Low");
+            _presetBox.Items.Add("Default");
+            _presetBox.Items.Add("High");
+            _presetBox.SelectedIndex = 0;
+            _presetBox.SelectedIndexChanged += (s, e) => {
+                if (_presetBox.SelectedIndex > 0) ApplyQualityPreset(_presetBox.SelectedItem.ToString());
+            };
+            Controls.Add(lblPreset);
+            Controls.Add(_presetBox);
+            y += 34;
 
             // --- Hotkeys ---
             Label lblHotkeys = new Label();
@@ -116,6 +139,13 @@ namespace GifRec
             lblRec.Left = left; lblRec.Top = y; lblRec.Width = 200;
             lblRec.Font = new Font(Font, FontStyle.Bold);
             y += 24;
+
+            _keepFrameBox = new CheckBox();
+            _keepFrameBox.Text = (_settings.Language == "ru") ? "Оставлять рамку после записи" : "Keep frame after recording";
+            _keepFrameBox.Left = inputLeft; _keepFrameBox.Top = y; _keepFrameBox.Width = 280;
+            _keepFrameBox.Checked = _settings.KeepFrameAfterRecording;
+            Controls.Add(_keepFrameBox);
+            y += 30;
 
             Label lblFps = new Label();
             lblFps.Text = UiStrings.T(_settings.Language, "settings.fps");
@@ -173,12 +203,6 @@ namespace GifRec
             _colorBox.Items.Add("256 (max)"); _colorBox.Items.Add("128"); _colorBox.Items.Add("64"); _colorBox.Items.Add("32"); _colorBox.Items.Add("16");
             SelectGifColors(_settings.GifColors);
             y += 30;
-
-            _keepFrameBox = new CheckBox();
-            _keepFrameBox.Text = (_settings.Language == "ru") ? "Оставлять рамку после записи" : "Keep frame after recording";
-            _keepFrameBox.Left = inputLeft; _keepFrameBox.Top = y; _keepFrameBox.Width = 280;
-            _keepFrameBox.Checked = _settings.KeepFrameAfterRecording;
-            y += 34;
 
             // --- Mouse & effects ---
             Label lblMouse = new Label();
@@ -340,10 +364,15 @@ namespace GifRec
             lblPalHint.ForeColor = Color.DimGray;
             y += 34;
 
-            _encoderBox.SelectedIndexChanged += (s, e) => UpdateEncoderOptionState();
+            _encoderBox.SelectedIndexChanged += (s, e) => { UpdateEncoderOptionState(); MarkPresetCustom(); };
+            _fpsBox.SelectedIndexChanged += (s, e) => MarkPresetCustom();
+            _scaleBox.SelectedIndexChanged += (s, e) => MarkPresetCustom();
+            _colorBox.SelectedIndexChanged += (s, e) => MarkPresetCustom();
+            _paletteModeBox.SelectedIndexChanged += (s, e) => MarkPresetCustom();
+            _ditherBox.CheckedChanged += (s, e) => MarkPresetCustom();
 
             _showAdvancedBox = new CheckBox();
-            _showAdvancedBox.Text = "Advanced: tray icon";
+            _showAdvancedBox.Text = (_settings.Language == "ru") ? "Дополнительные настройки" : "Advanced settings";
             _showAdvancedBox.Left = inputLeft; _showAdvancedBox.Top = y; _showAdvancedBox.Width = 180;
             _showAdvancedBox.Checked = false;
             _showAdvancedBox.CheckedChanged += (s, e) => {
@@ -360,7 +389,10 @@ namespace GifRec
             _status.ForeColor = Color.Firebrick;
 
             int formBottom = y + 70;
-            ClientSize = new Size(740, Math.Max(560, formBottom + 70));
+            int desiredHeight = Math.Max(560, formBottom + 90);
+            int maxHeight = Screen.PrimaryScreen.WorkingArea.Height - 60;
+            if (maxHeight < 500) maxHeight = 500;
+            ClientSize = new Size(740, Math.Min(desiredHeight, maxHeight));
 
             int btnTop = Math.Max(520, ClientSize.Height - 50);
             _btnSave = new Button();
@@ -410,7 +442,6 @@ namespace GifRec
             Controls.Add(_captureCursorBox);
             Controls.Add(_clickEffectsBox);
             Controls.Add(_showKeysBox);
-            Controls.Add(_keepFrameBox);
             Controls.Add(lblMouse);
             Controls.Add(lblOutSection);
             Controls.Add(lblQuality);
@@ -526,6 +557,77 @@ namespace GifRec
             {
                 StartPosition = FormStartPosition.CenterScreen;
             }
+        }
+
+        private void ShowQualityPresetsMenu(Control anchor)
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Items.Add("Very Low", null, (s, e) => ApplyQualityPreset("verylow"));
+            menu.Items.Add("Low", null, (s, e) => ApplyQualityPreset("low"));
+            menu.Items.Add("Default", null, (s, e) => ApplyQualityPreset("default"));
+            menu.Items.Add("High", null, (s, e) => ApplyQualityPreset("high"));
+            menu.Show(anchor, new Point(0, anchor.Height));
+        }
+
+        private void ApplyQualityPreset(string preset)
+        {
+            // Presets adjust FPS / scale / colors / encoder / palette / dithering.
+            _applyingPreset = true;
+            try
+            {
+            string p = (preset ?? "").ToLowerInvariant();
+            if (p == "verylow")
+            {
+                SelectFps(10);
+                SelectScale(50);
+                SelectGifColors(64);
+                SelectEncoder("Custom");
+                SelectPaletteMode("Global");
+                _ditherBox.Checked = false;
+            }
+            else if (p == "low")
+            {
+                SelectFps(15);
+                SelectScale(75);
+                SelectGifColors(128);
+                SelectEncoder("Custom");
+                SelectPaletteMode("Global");
+                _ditherBox.Checked = false;
+            }
+            else if (p == "high")
+            {
+                SelectFps(60);
+                SelectScale(100);
+                SelectGifColors(256);
+                SelectEncoder("Custom");
+                SelectPaletteMode("PerFrame");
+                _ditherBox.Checked = false;
+            }
+            else // default
+            {
+                SelectFps(30);
+                SelectScale(100);
+                SelectGifColors(256);
+                SelectEncoder("Custom");
+                SelectPaletteMode("Global");
+                _ditherBox.Checked = false;
+            }
+
+            UpdateEncoderOptionState();
+            _status.ForeColor = Color.DimGray;
+            _status.Text = "Preset applied: " + preset + " (click Save to keep)";
+            }
+            finally
+            {
+                _applyingPreset = false;
+            }
+        }
+
+        private void MarkPresetCustom()
+        {
+            if (_applyingPreset) return;
+            if (_presetBox != null && _presetBox.SelectedIndex != 0)
+                _presetBox.SelectedIndex = 0;
         }
 
         private void SelectFps(int fps)
@@ -686,7 +788,7 @@ namespace GifRec
             _advancedPanel.Left = 10;
             _advancedPanel.Top = _showAdvancedBox.Bottom + 6;
             _advancedPanel.Width = 660;
-            _advancedPanel.Height = 90;
+            _advancedPanel.Height = 64;
             _advancedPanel.Visible = false;
             _advancedPanel.BorderStyle = BorderStyle.FixedSingle;
 
@@ -697,50 +799,19 @@ namespace GifRec
             lbl.Width = 100;
             lbl.Font = new Font("Segoe UI", 9, FontStyle.Bold);
 
-            Label lblIcon = new Label();
-            lblIcon.Text = UiStrings.T(_settings.Language, "settings.trayIcon");
-            lblIcon.Left = 6;
-            lblIcon.Top = 32;
-            lblIcon.Width = 100;
-
-            _trayIconBox = new TextBox();
-            _trayIconBox.Left = 110;
-            _trayIconBox.Top = 29;
-            _trayIconBox.Width = 230;
-            _trayIconBox.Text = _settings.TrayIconPath ?? "";
-
-            Button btnBrowseIcon = new Button();
-            btnBrowseIcon.Text = UiStrings.T(_settings.Language, "settings.browse");
-            btnBrowseIcon.Left = 350;
-            btnBrowseIcon.Top = 28;
-            btnBrowseIcon.Width = 75;
-            btnBrowseIcon.Click += (s, e) => BrowseTrayIcon();
-
-            Button btnClearIcon = new Button();
-            btnClearIcon.Text = UiStrings.T(_settings.Language, "settings.default");
-            btnClearIcon.Left = 430;
-            btnClearIcon.Top = 28;
-            btnClearIcon.Width = 65;
-            btnClearIcon.Click += (s, e) => { _trayIconBox.Text = ""; };
-
-            Label hint = new Label();
-            hint.Text = UiStrings.T(_settings.Language, "settings.trayIconHint");
-            hint.Left = 110;
-            hint.Top = 56;
-            hint.Width = 360;
-            hint.Height = 20;
-            hint.ForeColor = Color.DimGray;
+            _autoStartAfterSelectionBox = new CheckBox();
+            _autoStartAfterSelectionBox.Text = (_settings.Language == "ru")
+                ? "Сразу начинать запись после выделения рамки"
+                : "Start recording immediately after drawing frame";
+            _autoStartAfterSelectionBox.Left = 6;
+            _autoStartAfterSelectionBox.Top = 30;
+            _autoStartAfterSelectionBox.Width = 420;
+            _autoStartAfterSelectionBox.Checked = _settings.AutoStartRecordingAfterSelection;
 
             _advancedPanel.Controls.Add(lbl);
-            _advancedPanel.Controls.Add(lblIcon);
-            _advancedPanel.Controls.Add(_trayIconBox);
-            _advancedPanel.Controls.Add(btnBrowseIcon);
-            _advancedPanel.Controls.Add(btnClearIcon);
-            _advancedPanel.Controls.Add(hint);
+            _advancedPanel.Controls.Add(_autoStartAfterSelectionBox);
             _advancedPanel.MouseDown += (s, e) => { this.ActiveControl = null; };
             lbl.MouseDown += (s, e) => { this.ActiveControl = null; };
-            lblIcon.MouseDown += (s, e) => { this.ActiveControl = null; };
-            hint.MouseDown += (s, e) => { this.ActiveControl = null; };
             Controls.Add(_advancedPanel);
         }
 
@@ -855,27 +926,6 @@ namespace GifRec
             }
         }
 
-        private void BrowseTrayIcon()
-        {
-            try
-            {
-                using (OpenFileDialog dlg = new OpenFileDialog())
-                {
-                    dlg.Title = "Choose tray icon";
-                    dlg.Filter = "Icon files (*.ico)|*.ico|All files (*.*)|*.*";
-                    if (File.Exists(_trayIconBox.Text)) dlg.InitialDirectory = Path.GetDirectoryName(_trayIconBox.Text);
-                    if (dlg.ShowDialog(this) == DialogResult.OK)
-                    {
-                        if (ValidateTrayIconPath(dlg.FileName, true))
-                        {
-                            _trayIconBox.Text = dlg.FileName;
-                            _status.Text = "";
-                        }
-                    }
-                }
-            }
-            catch { }
-        }
 
         private void BrowseOutputFolder()
         {
@@ -965,7 +1015,7 @@ namespace GifRec
             int maxDur = (int)_durationBox.Value;
             string sound = _soundBox.SelectedItem != null ? _soundBox.SelectedItem.ToString() : "SoftPop";
             string outFolder = _outputBox.Text.Trim();
-            string trayIconPath = _trayIconBox != null ? _trayIconBox.Text.Trim() : (_settings.TrayIconPath ?? "");
+            string trayIconPath = _settings.TrayIconPath ?? "";
             int scale = ReadScalePercent();
             int gifColors = ReadGifColors();
             string encoder = ReadEncoder();
@@ -997,6 +1047,7 @@ namespace GifRec
             _settings.CaptureCursor = captureCursor;
             _settings.ShowClickEffects = captureCursor && showClickEffects;
             _settings.KeepFrameAfterRecording = _keepFrameBox.Checked;
+            _settings.AutoStartRecordingAfterSelection = (_autoStartAfterSelectionBox != null && _autoStartAfterSelectionBox.Checked);
             _settings.ShowKeystrokes = _showKeysBox.Checked;
             string kp = "TopLeft";
             if (_keyPosBox.SelectedIndex == 1) kp = "TopRight";

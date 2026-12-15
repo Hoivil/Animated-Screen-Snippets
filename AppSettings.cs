@@ -25,6 +25,7 @@ namespace GifRec
         public bool CaptureCursor { get; set; }
         public bool ShowClickEffects { get; set; }
         public bool KeepFrameAfterRecording { get; set; }
+        public bool AutoStartRecordingAfterSelection { get; set; }
         public bool ShowKeystrokes { get; set; }
         public string KeystrokePosition { get; set; } // TopLeft, TopRight, BottomLeft, BottomRight
         public string ClickColorLeft { get; set; }
@@ -52,6 +53,7 @@ namespace GifRec
             CaptureCursor = true;
             ShowClickEffects = false;
             KeepFrameAfterRecording = true;
+            AutoStartRecordingAfterSelection = false;
             ShowKeystrokes = false;
             KeystrokePosition = "TopLeft";
             ClickColorLeft = "0,255,70";
@@ -156,6 +158,8 @@ namespace GifRec
                         s.ShowClickEffects = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                     else if (string.Equals(key, "KeepFrameAfterRecording", StringComparison.OrdinalIgnoreCase))
                         s.KeepFrameAfterRecording = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (string.Equals(key, "AutoStartRecordingAfterSelection", StringComparison.OrdinalIgnoreCase))
+                        s.AutoStartRecordingAfterSelection = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                     else if (string.Equals(key, "ShowKeystrokes", StringComparison.OrdinalIgnoreCase))
                         s.ShowKeystrokes = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                     else if (string.Equals(key, "KeystrokePosition", StringComparison.OrdinalIgnoreCase))
@@ -229,6 +233,7 @@ namespace GifRec
                 sb.AppendLine("CaptureCursor=" + (CaptureCursor ? "1" : "0"));
                 sb.AppendLine("ShowClickEffects=" + (ShowClickEffects ? "1" : "0"));
                 sb.AppendLine("KeepFrameAfterRecording=" + (KeepFrameAfterRecording ? "1" : "0"));
+            sb.AppendLine("AutoStartRecordingAfterSelection=" + (AutoStartRecordingAfterSelection ? "1" : "0"));
                 sb.AppendLine("ShowKeystrokes=" + (ShowKeystrokes ? "1" : "0"));
                 sb.AppendLine("KeystrokePosition=" + (KeystrokePosition ?? "TopLeft"));
                 sb.AppendLine("ClickColorLeft=" + (ClickColorLeft ?? "0,255,70"));

@@ -1,12 +1,13 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace GifMaker
+namespace GifRec
 {
     internal sealed class Recorder : IDisposable
     {
@@ -27,6 +28,7 @@ namespace GifMaker
         private readonly bool _useGdi;
         private readonly string _paletteMode; // Global | PerFrame
         private readonly bool _dithering;
+        private readonly bool _captureCursor;
         private int _capturing; // 0/1 guard to prevent overlap
         private int _limitFired;
         private bool _recording;
@@ -74,6 +76,11 @@ namespace GifMaker
         }
 
         public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, int gifColors, string encoder, string paletteMode, bool dithering)
+            : this(bounds, fps, maxDurationSeconds, scalePercent, gifColors, encoder, paletteMode, dithering, true)
+        {
+        }
+
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, int gifColors, string encoder, string paletteMode, bool dithering, bool captureCursor)
         {
             int w = Math.Max(2, bounds.Width);
             int h = Math.Max(2, bounds.Height);
@@ -95,6 +102,7 @@ namespace GifMaker
             _useGdi = string.Equals(encoder, "GDI", StringComparison.OrdinalIgnoreCase);
             _paletteMode = string.Equals(paletteMode, "PerFrame", StringComparison.OrdinalIgnoreCase) ? "PerFrame" : "Global";
             _dithering = dithering;
+            _captureCursor = captureCursor;
 
             _encodedFrames = new List<byte[]>();
             _bitmapFrames = new List<Bitmap>();
@@ -162,6 +170,10 @@ namespace GifMaker
                 using (Graphics g = Graphics.FromImage(bmp))
                 {
                     g.CopyFromScreen(b.Left, b.Top, 0, 0, bmp.Size, CopyPixelOperation.SourceCopy);
+                    if (_captureCursor)
+                    {
+                        try { DrawCursor(g, b); } catch { }
+                    }
                 }
 
                 Bitmap finalBmp = bmp;
@@ -550,6 +562,89 @@ namespace GifMaker
             }
             catch { }
         }
+
+        private static void DrawCursor(Graphics g, Rectangle captureBounds)
+        {
+            CURSORINFO ci = new CURSORINFO();
+            ci.cbSize = Marshal.SizeOf(typeof(CURSORINFO));
+            if (!GetCursorInfo(out ci)) return;
+            const int CURSOR_SHOWING = 0x00000001;
+            if (ci.flags != CURSOR_SHOWING) return;
+
+            IntPtr hicon = CopyIcon(ci.hCursor);
+            if (hicon == IntPtr.Zero) return;
+            try
+            {
+                ICONINFO iconInfo;
+                if (!GetIconInfo(hicon, out iconInfo)) return;
+                try
+                {
+                    int x = ci.ptScreenPos.X - captureBounds.Left - iconInfo.xHotspot;
+                    int y = ci.ptScreenPos.Y - captureBounds.Top - iconInfo.yHotspot;
+                    IntPtr hdc = g.GetHdc();
+                    try
+                    {
+                        DrawIconEx(hdc, x, y, hicon, 0, 0, 0, IntPtr.Zero, DI_NORMAL);
+                    }
+                    finally
+                    {
+                        g.ReleaseHdc(hdc);
+                    }
+                }
+                finally
+                {
+                    if (iconInfo.hbmMask != IntPtr.Zero) DeleteObject(iconInfo.hbmMask);
+                    if (iconInfo.hbmColor != IntPtr.Zero) DeleteObject(iconInfo.hbmColor);
+                }
+            }
+            finally
+            {
+                DestroyIcon(hicon);
+            }
+        }
+
+        private const int DI_NORMAL = 0x0003;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT { public int X; public int Y; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CURSORINFO
+        {
+            public int cbSize;
+            public int flags;
+            public IntPtr hCursor;
+            public POINT ptScreenPos;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ICONINFO
+        {
+            public bool fIcon;
+            public int xHotspot;
+            public int yHotspot;
+            public IntPtr hbmMask;
+            public IntPtr hbmColor;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorInfo(out CURSORINFO pci);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr CopyIcon(IntPtr hIcon);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetIconInfo(IntPtr hIcon, out ICONINFO piconinfo);
+
+        [DllImport("user32.dll")]
+        private static extern bool DrawIconEx(IntPtr hdc, int xLeft, int yTop, IntPtr hIcon,
+            int cxWidth, int cyHeight, int istepIfAniCur, IntPtr hbrFlickerFreeDraw, int diNormal);
+
+        [DllImport("user32.dll")]
+        private static extern bool DestroyIcon(IntPtr hIcon);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
 
         public void Dispose()
         {

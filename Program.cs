@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace GifMaker
+namespace GifRec
 {
     internal static class Program
     {
@@ -20,11 +20,11 @@ namespace GifMaker
             try { SetProcessDPIAware(); } catch { }
 
             bool createdNew;
-            using (var mutex = new Mutex(true, "Local\\GifMaker_SingleInstance_9f3c", out createdNew))
+            using (var mutex = new Mutex(true, "Local\\GifRec_SingleInstance_9f3c", out createdNew))
             {
                 if (!createdNew)
                 {
-                    MessageBox.Show("GifMaker is already running.", "GifMaker",
+                    MessageBox.Show(UiStrings.T("en", "msg.alreadyRunning"), UiStrings.T("en", "msg.alreadyRunningTitle"),
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
@@ -71,6 +71,9 @@ namespace GifMaker
         private Rectangle _altDragStartRect;
         private ToolStripMenuItem _startItem;
         private ToolStripMenuItem _stopItem;
+        private ToolStripMenuItem _settingsItem;
+        private ToolStripMenuItem _openFolderItem;
+        private ToolStripMenuItem _quitItem;
         private bool _hotkeyRegistered;
         private Action _balloonClickAction;
 
@@ -85,23 +88,27 @@ namespace GifMaker
             RegisterRecordingHotkey(showError: true);
 
             var menu = new ContextMenuStrip();
-            _startItem = new ToolStripMenuItem("Start (" + _settings.HotkeyText() + ")", null, (s, e) => StartSelection());
-            _stopItem = new ToolStripMenuItem("Stop recording", null, (s, e) => StopRecordingAndSave());
+            _startItem = new ToolStripMenuItem("", null, (s, e) => StartSelection());
+            _stopItem = new ToolStripMenuItem("", null, (s, e) => StopRecordingAndSave());
             _stopItem.Enabled = false;
-            var settingsItem = new ToolStripMenuItem("Settings...", null, (s, e) => OpenSettings());
-            var openFolderItem = new ToolStripMenuItem("Open gifs folder", null, (s, e) => OpenGifsFolder());
-            var quitItem = new ToolStripMenuItem("Quit", null, (s, e) => Quit());
+            _settingsItem = new ToolStripMenuItem("", null, (s, e) => OpenSettings());
+            _openFolderItem = new ToolStripMenuItem("", null, (s, e) => OpenGifsFolder());
+            _quitItem = new ToolStripMenuItem("", null, (s, e) => Quit());
 
             menu.Items.Add(_startItem);
             menu.Items.Add(_stopItem);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(settingsItem);
-            menu.Items.Add(openFolderItem);
+            menu.Items.Add(_settingsItem);
+            menu.Items.Add(_openFolderItem);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(quitItem);
+            menu.Items.Add(_quitItem);
 
             _tray = new NotifyIcon();
-            _tray.Text = "GifMaker - " + _settings.HotkeyText() + " to record";
+            RefreshUiText();
+            _tray.Icon = LoadTrayIcon(_settings.TrayIconPath);
+            _tray.ContextMenuStrip = menu;
+            _tray.Visible = true;
+            _tray.DoubleClick += (s, e) => StartSelection();
             _tray.Icon = LoadTrayIcon(_settings.TrayIconPath);
             _tray.ContextMenuStrip = menu;
             _tray.Visible = true;
@@ -121,10 +128,9 @@ namespace GifMaker
             };
             _tray.BalloonTipClosed += (s, e) => { _balloonClickAction = null; };
 
-            ShowBalloon("GifMaker is running", "Press " + _settings.HotkeyText() + " to select an area and record a GIF.", () =>
-            {
-                try { StartSelection(); } catch { }
-            });
+            ShowBalloon(UiStrings.T(_settings.Language, "balloon.runningTitle"),
+                string.Format(UiStrings.T(_settings.Language, "balloon.runningBody"), _settings.HotkeyText()),
+                () => { try { StartSelection(); } catch { } });
         }
 
         private void RegisterRecordingHotkey(bool showError)
@@ -145,7 +151,7 @@ namespace GifMaker
                 if (showError)
                 {
                     MessageBox.Show("Could not register hotkey " + _settings.HotkeyText() + ". It may be in use by another app.",
-                        "GifMaker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
             else
@@ -158,7 +164,7 @@ namespace GifMaker
         {
             if (_recorder != null && _recorder.IsRecording)
             {
-                MessageBox.Show("Stop recording before changing settings.", "GifMaker",
+                MessageBox.Show(UiStrings.T(_settings.Language, "msg.stopBeforeSettings"), "GifRec",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -170,7 +176,7 @@ namespace GifMaker
                 {
                     RegisterRecordingHotkey(showError: true);
                     _startItem.Text = "Start (" + _settings.HotkeyText() + ")";
-                    _tray.Text = "GifMaker - " + _settings.HotkeyText() + " to record";
+                    RefreshUiText();
                     try
                     {
                         Icon old = _tray.Icon;
@@ -180,6 +186,24 @@ namespace GifMaker
                     catch { }
                     try { UpdateDesktopShortcutIcon(GetMainAppIconPath()); } catch { }
                 }
+            }
+        }
+
+        private void RefreshUiText()
+        {
+            string lang = _settings != null ? _settings.Language : "en";
+            if (_startItem != null) _startItem.Text = UiStrings.T(lang, "tray.start") + " (" + _settings.HotkeyText() + ")";
+            if (_stopItem != null) _stopItem.Text = UiStrings.T(lang, "tray.stop");
+            if (_settingsItem != null) _settingsItem.Text = UiStrings.T(lang, "tray.settings");
+            if (_openFolderItem != null) _openFolderItem.Text = UiStrings.T(lang, "tray.openFolder");
+            if (_quitItem != null) _quitItem.Text = UiStrings.T(lang, "tray.quit");
+
+            if (_tray != null)
+            {
+                if (_recorder != null && _recorder.IsRecording)
+                    _tray.Text = string.Format(UiStrings.T(lang, "tray.tipRecording"), _settings.HotkeyText());
+                else
+                    _tray.Text = string.Format(UiStrings.T(lang, "tray.tipIdle"), _settings.HotkeyText());
             }
         }
 
@@ -239,7 +263,7 @@ namespace GifMaker
                     // Warning dialog needs interaction; close selection overlay before showing dialog.
                     if (ov != null) { ov.Dispose(); ov = null; }
 
-                    using (var dlg = new BigAreaWarningDialog(rect, fps))
+                    using (var dlg = new BigAreaWarningDialog(rect, fps, _settings.Language))
                     {
                         dlg.ShowDialog();
                         if (dlg.Choice == WarningChoice.Cancel)
@@ -264,7 +288,7 @@ namespace GifMaker
             try
             {
                 _recorder = new Recorder(rect, fps, _settings.MaxDurationSeconds, _settings.CaptureScalePercent, _settings.GifColors,
-                    _settings.Encoder, _settings.PaletteMode, _settings.Dithering);
+                    _settings.Encoder, _settings.PaletteMode, _settings.Dithering, _settings.CaptureCursor);
                 _recorder.RecordingStopped += (s, e) =>
                 {
                     // no-op; handled by stop call
@@ -312,7 +336,7 @@ namespace GifMaker
 
                 _startItem.Enabled = false;
                 _stopItem.Enabled = true;
-                _tray.Text = "GifMaker - Recording... (" + _settings.HotkeyText() + " to stop)";
+                RefreshUiText();
             }
             catch (Exception ex)
             {
@@ -322,7 +346,7 @@ namespace GifMaker
                 _recorder = null;
                 _startItem.Enabled = true;
                 _stopItem.Enabled = false;
-                MessageBox.Show("Could not start recording: " + ex.Message, "GifMaker",
+                MessageBox.Show(string.Format(UiStrings.T(_settings.Language, "msg.startFailed"), ex.Message), "GifRec",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -509,7 +533,7 @@ namespace GifMaker
             CloseRecordingOverlay();
             _startItem.Enabled = true;
             _stopItem.Enabled = false;
-            _tray.Text = "GifMaker - " + _settings.HotkeyText() + " to record";
+            RefreshUiText();
 
             try
             {
@@ -523,7 +547,7 @@ namespace GifMaker
                 rec.SaveGif(path);
 
                 string savedPath = path;
-                ShowBalloon("GIF saved", path, () =>
+                ShowBalloon(UiStrings.T(_settings.Language, "balloon.savedTitle"), path, () =>
                 {
                     try
                     {
@@ -534,7 +558,7 @@ namespace GifMaker
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Could not save GIF: " + ex.Message, "GifMaker",
+                MessageBox.Show(string.Format(UiStrings.T(_settings.Language, "msg.saveFailed"), ex.Message), "GifRec",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
@@ -566,7 +590,7 @@ namespace GifMaker
             try
             {
                 string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                string shortcutPath = Path.Combine(desktop, "GifMaker.lnk");
+                string shortcutPath = Path.Combine(desktop, "GifRec.lnk");
                 string exe = Assembly.GetExecutingAssembly().Location;
                 string iconLocation = (!string.IsNullOrEmpty(iconPath) && File.Exists(iconPath)) ? iconPath : (exe + ",0");
 
@@ -574,7 +598,7 @@ namespace GifMaker
                             "$s = $ws.CreateShortcut('" + shortcutPath.Replace("'", "''") + "'); " +
                             "$s.TargetPath = '" + exe.Replace("'", "''") + "'; " +
                             "$s.WorkingDirectory = '" + AppDir().Replace("'", "''") + "'; " +
-                            "$s.Description = 'GifMaker - record a screen area as GIF'; " +
+                            "$s.Description = 'GifRec - record a screen area as GIF'; " +
                             "$s.IconLocation = '" + iconLocation.Replace("'", "''") + "'; " +
                             "$s.Save();";
 
@@ -712,7 +736,7 @@ namespace GifMaker
         {
             try
             {
-                string p = Path.Combine(AppDir(), "GifMaker.ico");
+                string p = Path.Combine(AppDir(), "GifRec.ico");
                 if (File.Exists(p)) return p;
             }
             catch { }
@@ -723,7 +747,7 @@ namespace GifMaker
         {
             try
             {
-                string p = Path.Combine(AppDir(), "GifMakerTray.ico");
+                string p = Path.Combine(AppDir(), "GifRecTray.ico");
                 if (File.Exists(p)) return p;
             }
             catch { }

@@ -3,7 +3,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace GifMaker
+namespace GifRec
 {
     internal sealed class SettingsForm : Form
     {
@@ -20,10 +20,18 @@ namespace GifMaker
         private ComboBox _encoderBox;
         private ComboBox _paletteModeBox;
         private CheckBox _ditherBox;
+        private CheckBox _captureCursorBox;
+        private ComboBox _languageBox;
         private TextBox _outputBox;
         private TextBox _trayIconBox;
         private Panel _advancedPanel;
+        private CheckBox _showAdvancedBox;
+        private Label _heartLabel;
+        private Timer _heartTimer;
+        private int _heartTick;
         private Label _status;
+        private Button _btnSave;
+        private Button _btnCancel;
         private string _keyBuffer = "";
 
         public bool Saved { get; private set; }
@@ -34,17 +42,20 @@ namespace GifMaker
             _hkModifiers = settings.HotkeyModifiers;
             _hkKey = settings.HotkeyKey;
 
-            Text = "GifMaker Settings";
+            Text = UiStrings.T(_settings.Language, "settings.title");
+            Font = SystemFonts.MessageBoxFont;
+            AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.Manual;
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
             TopMost = true;
-            ClientSize = new Size(520, 500);
+            AutoScroll = true;
+            ClientSize = new Size(540, 640);
 
             Label lblHotkey = new Label();
-            lblHotkey.Text = "Record hotkey:";
+            lblHotkey.Text = UiStrings.T(_settings.Language, "settings.hotkey");
             lblHotkey.Left = 12;
             lblHotkey.Top = 18;
             lblHotkey.Width = 130;
@@ -58,7 +69,7 @@ namespace GifMaker
             _hotkeyBox.KeyDown += HotkeyBox_KeyDown;
 
             Label lblHotkeyHint = new Label();
-            lblHotkeyHint.Text = "Click the box and press a key combo (e.g. Ctrl+Shift+R).";
+            lblHotkeyHint.Text = UiStrings.T(_settings.Language, "settings.hotkeyHint");
             lblHotkeyHint.Left = 150;
             lblHotkeyHint.Top = 40;
             lblHotkeyHint.Width = 270;
@@ -66,14 +77,14 @@ namespace GifMaker
             lblHotkeyHint.ForeColor = Color.DimGray;
 
             Label lblFps = new Label();
-            lblFps.Text = "Recording FPS:";
+            lblFps.Text = UiStrings.T(_settings.Language, "settings.fps");
             lblFps.Left = 12;
-            lblFps.Top = 85;
+            lblFps.Top = 115;
             lblFps.Width = 130;
 
             _fpsBox = new ComboBox();
             _fpsBox.Left = 150;
-            _fpsBox.Top = 82;
+            _fpsBox.Top = 112;
             _fpsBox.Width = 100;
             _fpsBox.DropDownStyle = ComboBoxStyle.DropDownList;
             _fpsBox.Items.Add("10");
@@ -84,50 +95,50 @@ namespace GifMaker
             SelectFps(settings.Fps);
 
             Label lblFpsHint = new Label();
-            lblFpsHint.Text = "30 fps is a good default. 60 fps = smoother but larger files.";
+            lblFpsHint.Text = UiStrings.T(_settings.Language, "settings.fpsHint");
             lblFpsHint.Left = 150;
-            lblFpsHint.Top = 110;
+            lblFpsHint.Top = 140;
             lblFpsHint.Width = 280;
             lblFpsHint.Height = 20;
             lblFpsHint.ForeColor = Color.DimGray;
 
             Label lblDur = new Label();
-            lblDur.Text = "Max recording time:";
+            lblDur.Text = UiStrings.T(_settings.Language, "settings.maxTime");
             lblDur.Left = 12;
-            lblDur.Top = 145;
+            lblDur.Top = 175;
             lblDur.Width = 130;
 
             _durationBox = new NumericUpDown();
             _durationBox.Left = 150;
-            _durationBox.Top = 142;
+            _durationBox.Top = 172;
             _durationBox.Width = 100;
             _durationBox.Minimum = 1;
             _durationBox.Maximum = 600;
             _durationBox.Value = Math.Max(1, Math.Min(600, settings.MaxDurationSeconds));
 
             Label lblDurSec = new Label();
-            lblDurSec.Text = "seconds";
+            lblDurSec.Text = UiStrings.T(_settings.Language, "settings.seconds");
             lblDurSec.Left = 255;
-            lblDurSec.Top = 145;
+            lblDurSec.Top = 175;
             lblDurSec.Width = 70;
 
             Label lblDurHint = new Label();
-            lblDurHint.Text = "Auto-stops capturing at this limit (you can still save).";
+            lblDurHint.Text = UiStrings.T(_settings.Language, "settings.maxTimeHint");
             lblDurHint.Left = 150;
-            lblDurHint.Top = 168;
+            lblDurHint.Top = 198;
             lblDurHint.Width = 280;
             lblDurHint.Height = 20;
             lblDurHint.ForeColor = Color.DimGray;
 
             Label lblScale = new Label();
-            lblScale.Text = "GIF scale:";
+            lblScale.Text = UiStrings.T(_settings.Language, "settings.scale");
             lblScale.Left = 12;
-            lblScale.Top = 205;
+            lblScale.Top = 235;
             lblScale.Width = 130;
 
             _scaleBox = new ComboBox();
             _scaleBox.Left = 150;
-            _scaleBox.Top = 202;
+            _scaleBox.Top = 232;
             _scaleBox.Width = 120;
             _scaleBox.DropDownStyle = ComboBoxStyle.DropDownList;
             _scaleBox.Items.Add("100% (default)");
@@ -139,12 +150,12 @@ namespace GifMaker
             Label lblColor = new Label();
             lblColor.Text = "Colors:";
             lblColor.Left = 285;
-            lblColor.Top = 205;
+            lblColor.Top = 235;
             lblColor.Width = 45;
 
             _colorBox = new ComboBox();
             _colorBox.Left = 330;
-            _colorBox.Top = 202;
+            _colorBox.Top = 232;
             _colorBox.Width = 120;
             _colorBox.DropDownStyle = ComboBoxStyle.DropDownList;
             _colorBox.Items.Add("256 (max)");
@@ -157,12 +168,12 @@ namespace GifMaker
             Label lblEncoder = new Label();
             lblEncoder.Text = "GIF encoder:";
             lblEncoder.Left = 12;
-            lblEncoder.Top = 240;
+            lblEncoder.Top = 270;
             lblEncoder.Width = 130;
 
             _encoderBox = new ComboBox();
             _encoderBox.Left = 150;
-            _encoderBox.Top = 237;
+            _encoderBox.Top = 267;
             _encoderBox.Width = 180;
             _encoderBox.DropDownStyle = ComboBoxStyle.DropDownList;
             _encoderBox.Items.Add("Custom (default)");
@@ -172,7 +183,7 @@ namespace GifMaker
             Label lblEncHint = new Label();
             lblEncHint.Text = "GDI+ is simpler but no color/palette control.";
             lblEncHint.Left = 340;
-            lblEncHint.Top = 240;
+            lblEncHint.Top = 270;
             lblEncHint.Width = 170;
             lblEncHint.Height = 20;
             lblEncHint.ForeColor = Color.DimGray;
@@ -180,12 +191,12 @@ namespace GifMaker
             Label lblPalette = new Label();
             lblPalette.Text = "Palette mode:";
             lblPalette.Left = 12;
-            lblPalette.Top = 272;
+            lblPalette.Top = 302;
             lblPalette.Width = 130;
 
             _paletteModeBox = new ComboBox();
             _paletteModeBox.Left = 150;
-            _paletteModeBox.Top = 269;
+            _paletteModeBox.Top = 299;
             _paletteModeBox.Width = 180;
             _paletteModeBox.DropDownStyle = ComboBoxStyle.DropDownList;
             _paletteModeBox.Items.Add("Global (stable)");
@@ -193,31 +204,53 @@ namespace GifMaker
             SelectPaletteMode(_settings.PaletteMode);
 
             _ditherBox = new CheckBox();
-            _ditherBox.Text = "Dithering";
+            _ditherBox.Text = (_settings.Language == "ru" ? "Дизеринг" : "Dithering");
             _ditherBox.Left = 340;
-            _ditherBox.Top = 270;
+            _ditherBox.Top = 300;
             _ditherBox.Width = 90;
             _ditherBox.Checked = _settings.Dithering;
 
+            _captureCursorBox = new CheckBox();
+            _captureCursorBox.Text = UiStrings.T(_settings.Language, "settings.captureCursor");
+            _captureCursorBox.Left = 150;
+            _captureCursorBox.Top = 72;
+            _captureCursorBox.Width = 170;
+            _captureCursorBox.Checked = _settings.CaptureCursor;
+
+            Label lblLang = new Label();
+            lblLang.Text = UiStrings.T(_settings.Language, "settings.language");
+            lblLang.Left = 340;
+            lblLang.Top = 74;
+            lblLang.Width = 60;
+
+            _languageBox = new ComboBox();
+            _languageBox.Left = 405;
+            _languageBox.Top = 71;
+            _languageBox.Width = 120;
+            _languageBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _languageBox.Items.Add("English");
+            _languageBox.Items.Add("Русский");
+            _languageBox.SelectedIndex = string.Equals(_settings.Language, "ru", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+
             Label lblPalHint = new Label();
-            lblPalHint.Text = "Custom encoder only. Per-frame may flicker.";
-            lblPalHint.Left = 150;
-            lblPalHint.Top = 295;
-            lblPalHint.Width = 300;
+            lblPalHint.Text = UiStrings.T(_settings.Language, "settings.paletteHint");
+            lblPalHint.Left = 320;
+            lblPalHint.Top = 327;
+            lblPalHint.Width = 190;
             lblPalHint.Height = 20;
             lblPalHint.ForeColor = Color.DimGray;
 
             _encoderBox.SelectedIndexChanged += (s, e) => UpdateEncoderOptionState();
 
             Label lblSound = new Label();
-            lblSound.Text = "Notification sound:";
+            lblSound.Text = UiStrings.T(_settings.Language, "settings.sound");
             lblSound.Left = 12;
-            lblSound.Top = 325;
+            lblSound.Top = 355;
             lblSound.Width = 130;
 
             _soundBox = new ComboBox();
             _soundBox.Left = 150;
-            _soundBox.Top = 322;
+            _soundBox.Top = 352;
             _soundBox.Width = 140;
             _soundBox.DropDownStyle = ComboBoxStyle.DropDownList;
             _soundBox.Items.Add("None");
@@ -228,9 +261,9 @@ namespace GifMaker
             SelectSound(_settings.NotificationSound);
 
             Button btnTestSound = new Button();
-            btnTestSound.Text = "Test";
+            btnTestSound.Text = UiStrings.T(_settings.Language, "settings.test");
             btnTestSound.Left = 300;
-            btnTestSound.Top = 321;
+            btnTestSound.Top = 351;
             btnTestSound.Width = 60;
             btnTestSound.Click += (s, e) =>
             {
@@ -240,51 +273,61 @@ namespace GifMaker
             Label lblOut = new Label();
             lblOut.Text = "GIF save folder:";
             lblOut.Left = 12;
-            lblOut.Top = 360;
+            lblOut.Top = 390;
             lblOut.Width = 130;
 
             _outputBox = new TextBox();
             _outputBox.Left = 150;
-            _outputBox.Top = 357;
+            _outputBox.Top = 387;
             _outputBox.Width = 260;
             _outputBox.Text = _settings.ResolveOutputFolder();
 
             Button btnBrowse = new Button();
-            btnBrowse.Text = "Browse...";
+            btnBrowse.Text = UiStrings.T(_settings.Language, "settings.browse");
             btnBrowse.Left = 420;
-            btnBrowse.Top = 356;
+            btnBrowse.Top = 386;
             btnBrowse.Width = 75;
             btnBrowse.Click += (s, e) => BrowseOutputFolder();
 
             Label lblOutHint = new Label();
             lblOutHint.Text = "All recordings are saved here (shared across versions if you set the same folder).";
             lblOutHint.Left = 150;
-            lblOutHint.Top = 383;
+            lblOutHint.Top = 413;
             lblOutHint.Width = 355;
             lblOutHint.Height = 20;
             lblOutHint.ForeColor = Color.DimGray;
 
             _status = new Label();
+            _showAdvancedBox = new CheckBox();
+            _showAdvancedBox.Text = UiStrings.T(_settings.Language, "settings.showAdvanced");
+            _showAdvancedBox.Left = 150;
+            _showAdvancedBox.Top = 500;
+            _showAdvancedBox.Width = 180;
+            _showAdvancedBox.Checked = false;
+            _showAdvancedBox.CheckedChanged += (s, e) => ToggleAdvancedPanel(_showAdvancedBox.Checked);
+
             _status.Left = 12;
-            _status.Top = 415;
-            _status.Width = 490;
+            _status.Top = 535;
+            _status.Width = 500;
             _status.Height = 20;
             _status.ForeColor = Color.DarkRed;
             _status.Text = "";
 
-            Button btnSave = new Button();
-            btnSave.Text = "Save";
-            btnSave.Left = 330;
-            btnSave.Top = 450;
-            btnSave.Width = 80;
-            btnSave.Click += (s, e) => SaveSettings();
+            _btnSave = new Button();
+            _btnSave.Text = UiStrings.T(_settings.Language, "settings.save");
+            _btnSave.Left = 340;
+            _btnSave.Top = 560;
+            _btnSave.Width = 85;
+            _btnSave.Height = 30;
+            _btnSave.Click += (s, e) => SaveSettings();
 
-            Button btnCancel = new Button();
-            btnCancel.Text = "Cancel";
-            btnCancel.Left = 420;
-            btnCancel.Top = 450;
-            btnCancel.Width = 80;
-            btnCancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
+            _btnCancel = new Button();
+            _btnCancel.Text = UiStrings.T(_settings.Language, "settings.cancel");
+            _btnCancel.Left = 435;
+            _btnCancel.Top = 560;
+            _btnCancel.Width = 85;
+            _btnCancel.Height = 30;
+            _btnCancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
 
             Controls.Add(lblHotkey);
             Controls.Add(_hotkeyBox);
@@ -306,6 +349,9 @@ namespace GifMaker
             Controls.Add(lblPalette);
             Controls.Add(_paletteModeBox);
             Controls.Add(_ditherBox);
+            Controls.Add(_captureCursorBox);
+            Controls.Add(lblLang);
+            Controls.Add(_languageBox);
             Controls.Add(lblPalHint);
             Controls.Add(lblSound);
             Controls.Add(_soundBox);
@@ -314,14 +360,26 @@ namespace GifMaker
             Controls.Add(_outputBox);
             Controls.Add(btnBrowse);
             Controls.Add(lblOutHint);
+            Controls.Add(_showAdvancedBox);
             Controls.Add(_status);
-            Controls.Add(btnSave);
-            Controls.Add(btnCancel);
+            Controls.Add(_btnSave);
+            Controls.Add(_btnCancel);
 
-            AcceptButton = btnSave;
-            CancelButton = btnCancel;
+            // Tiny easter-egg heart (triggered by typing "ryuk")
+            _heartLabel = new Label();
+            _heartLabel.Text = "\u2665";
+            _heartLabel.AutoSize = true;
+            _heartLabel.ForeColor = Color.FromArgb(220, 255, 90, 140);
+            _heartLabel.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+            _heartLabel.Left = 8;
+            _heartLabel.Top = 6;
+            _heartLabel.Visible = false;
+            Controls.Add(_heartLabel);
+            _heartLabel.BringToFront();
 
-            ClientSize = new Size(520, 500);
+            AcceptButton = _btnSave;
+            CancelButton = _btnCancel;
+
             BuildAdvancedPanel();
             UpdateEncoderOptionState();
             KeyPreview = true;
@@ -485,21 +543,21 @@ namespace GifMaker
         {
             _advancedPanel = new Panel();
             _advancedPanel.Left = 10;
-            _advancedPanel.Top = 500;
+            _advancedPanel.Top = 530;
             _advancedPanel.Width = 500;
             _advancedPanel.Height = 90;
             _advancedPanel.Visible = false;
             _advancedPanel.BorderStyle = BorderStyle.FixedSingle;
 
             Label lbl = new Label();
-            lbl.Text = "Advanced";
+            lbl.Text = UiStrings.T(_settings.Language, "settings.advanced");
             lbl.Left = 6;
             lbl.Top = 4;
             lbl.Width = 100;
             lbl.Font = new Font("Segoe UI", 9, FontStyle.Bold);
 
             Label lblIcon = new Label();
-            lblIcon.Text = "Tray icon (.ico):";
+            lblIcon.Text = UiStrings.T(_settings.Language, "settings.trayIcon");
             lblIcon.Left = 6;
             lblIcon.Top = 32;
             lblIcon.Width = 100;
@@ -511,21 +569,21 @@ namespace GifMaker
             _trayIconBox.Text = _settings.TrayIconPath ?? "";
 
             Button btnBrowseIcon = new Button();
-            btnBrowseIcon.Text = "Browse...";
+            btnBrowseIcon.Text = UiStrings.T(_settings.Language, "settings.browse");
             btnBrowseIcon.Left = 350;
             btnBrowseIcon.Top = 28;
             btnBrowseIcon.Width = 75;
             btnBrowseIcon.Click += (s, e) => BrowseTrayIcon();
 
             Button btnClearIcon = new Button();
-            btnClearIcon.Text = "Default";
+            btnClearIcon.Text = UiStrings.T(_settings.Language, "settings.default");
             btnClearIcon.Left = 430;
             btnClearIcon.Top = 28;
             btnClearIcon.Width = 65;
             btnClearIcon.Click += (s, e) => { _trayIconBox.Text = ""; };
 
             Label hint = new Label();
-            hint.Text = "Choose a .ico file for tray icon (and shortcut icon).";
+            hint.Text = UiStrings.T(_settings.Language, "settings.trayIconHint");
             hint.Left = 110;
             hint.Top = 56;
             hint.Width = 360;
@@ -558,19 +616,102 @@ namespace GifMaker
                 if (_keyBuffer.Length > 10) _keyBuffer = _keyBuffer.Substring(_keyBuffer.Length - 10);
                 if (_keyBuffer.EndsWith("ryuk"))
                 {
-                    ShowAdvancedPanel();
+                    ShowHeartEasterEgg();
                 }
             }
             catch { }
         }
 
-        private void ShowAdvancedPanel()
+        private void ShowHeartEasterEgg()
         {
-            if (_advancedPanel == null || _advancedPanel.Visible) return;
-            _advancedPanel.Visible = true;
-            this.ClientSize = new Size(this.ClientSize.Width, 610);
-            _advancedPanel.Top = 500;
-            // move buttons? keep as is; panel is below
+            try
+            {
+                if (_heartLabel == null) return;
+
+                if (_heartTimer != null)
+                {
+                    _heartTimer.Stop();
+                    _heartTimer.Dispose();
+                    _heartTimer = null;
+                }
+
+                _heartTick = 0;
+                _heartLabel.Visible = true;
+                _heartLabel.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+                _heartLabel.ForeColor = Color.FromArgb(255, 255, 105, 150);
+                _heartLabel.Left = 10;
+                _heartLabel.Top = 8;
+                _heartLabel.BringToFront();
+
+                _heartTimer = new Timer();
+                _heartTimer.Interval = 50;
+                _heartTimer.Tick += (s, e) =>
+                {
+                    try
+                    {
+                        _heartTick++;
+                        // 3 seconds total (60 ticks * 50ms)
+                        int t = _heartTick;
+
+                        // Pop in (grow) then float up slightly and fade out
+                        if (t <= 8)
+                        {
+                            int size = 9 + (t * 2); // 11..25
+                            _heartLabel.Font = new Font("Segoe UI", size, FontStyle.Bold);
+                            _heartLabel.Top = 8 - t / 2;
+                        }
+                        else if (t <= 35)
+                        {
+                            // gentle float/pulse
+                            int size = 24 + (int)(Math.Sin((t - 8) * 0.25) * 2);
+                            _heartLabel.Font = new Font("Segoe UI", size, FontStyle.Bold);
+                            _heartLabel.Top = 4 - ((t - 8) / 6);
+                            _heartLabel.ForeColor = Color.FromArgb(255, 255, 105, 150);
+                        }
+                        else if (t <= 60)
+                        {
+                            // fade out
+                            int alpha = Math.Max(0, 255 - ((t - 35) * 10));
+                            _heartLabel.ForeColor = Color.FromArgb(alpha, 255, 105, 150);
+                            _heartLabel.Top = 0 - ((t - 35) / 4);
+                        }
+                        else
+                        {
+                            _heartTimer.Stop();
+                            _heartLabel.Visible = false;
+                        }
+                    }
+                    catch
+                    {
+                        try { _heartTimer.Stop(); } catch { }
+                        try { _heartLabel.Visible = false; } catch { }
+                    }
+                };
+                _heartTimer.Start();
+            }
+            catch { }
+        }
+
+        private void ToggleAdvancedPanel(bool show)
+        {
+            if (_advancedPanel == null) return;
+            _advancedPanel.Visible = show;
+
+            if (show)
+            {
+                _advancedPanel.Top = 530;
+                _status.Top = 640;
+                if (_btnSave != null) _btnSave.Top = 665;
+                if (_btnCancel != null) _btnCancel.Top = 665;
+                this.ClientSize = new Size(540, 715);
+            }
+            else
+            {
+                _status.Top = 535;
+                if (_btnSave != null) _btnSave.Top = 560;
+                if (_btnCancel != null) _btnCancel.Top = 560;
+                this.ClientSize = new Size(540, 610);
+            }
         }
 
         private void BrowseTrayIcon()
@@ -620,7 +761,7 @@ namespace GifMaker
 
             if (!File.Exists(path))
             {
-                if (showMessage) MessageBox.Show(this, "Icon file not found:\n" + path, "GifMaker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (showMessage) MessageBox.Show(this, string.Format(UiStrings.T(_settings.Language, "msg.iconNotFound"), path), "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
 
@@ -629,7 +770,7 @@ namespace GifMaker
                 FileInfo fi = new FileInfo(path);
                 if (fi.Length > 5 * 1024 * 1024)
                 {
-                    if (showMessage) MessageBox.Show(this, "Icon file is too large (max 5 MB).", "GifMaker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    if (showMessage) MessageBox.Show(this, UiStrings.T(_settings.Language, "msg.iconTooLarge"), "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return false;
                 }
             }
@@ -638,7 +779,7 @@ namespace GifMaker
             string ext = Path.GetExtension(path);
             if (!string.Equals(ext, ".ico", StringComparison.OrdinalIgnoreCase))
             {
-                if (showMessage) MessageBox.Show(this, "Please choose a .ico file.", "GifMaker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (showMessage) MessageBox.Show(this, UiStrings.T(_settings.Language, "msg.iconChooseIco"), "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
 
@@ -650,18 +791,24 @@ namespace GifMaker
                     Size sz = ico.Size;
                     if (sz.Width <= 0 || sz.Height <= 0)
                     {
-                        if (showMessage) MessageBox.Show(this, "That icon file appears invalid.", "GifMaker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        if (showMessage) MessageBox.Show(this, UiStrings.T(_settings.Language, "msg.iconInvalid"), "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return false;
                     }
                 }
             }
             catch
             {
-                if (showMessage) MessageBox.Show(this, "Could not load that icon file. Please choose a valid .ico.", "GifMaker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (showMessage) MessageBox.Show(this, UiStrings.T(_settings.Language, "msg.iconLoadFailed"), "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
 
             return true;
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            try { if (_heartTimer != null) { _heartTimer.Stop(); _heartTimer.Dispose(); _heartTimer = null; } } catch { }
+            base.OnFormClosed(e);
         }
 
         private void SaveSettings()
@@ -683,10 +830,11 @@ namespace GifMaker
             string encoder = ReadEncoder();
             string paletteMode = ReadPaletteMode();
             bool dithering = _ditherBox != null && _ditherBox.Checked;
+            bool captureCursor = _captureCursorBox != null && _captureCursorBox.Checked;
 
             if (!ValidateTrayIconPath(trayIconPath, true))
             {
-                _status.Text = "Invalid tray icon file.";
+                _status.Text = UiStrings.T(_settings.Language, "settings.invalidIcon");
                 return;
             }
 
@@ -702,6 +850,8 @@ namespace GifMaker
             _settings.Encoder = encoder;
             _settings.PaletteMode = paletteMode;
             _settings.Dithering = dithering;
+            _settings.CaptureCursor = captureCursor;
+            _settings.Language = (_languageBox != null && _languageBox.SelectedIndex == 1) ? "ru" : "en";
             _settings.Normalize();
             _settings.Save();
 
@@ -713,3 +863,4 @@ namespace GifMaker
         }
     }
 }
+

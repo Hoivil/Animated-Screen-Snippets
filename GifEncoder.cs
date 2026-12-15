@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace GifMaker
+namespace GifRec
 {
     // Simple GIF89a encoder with per-frame quantization (median cut) and LZW.
     // Written for this project (no third-party code).

@@ -3,7 +3,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-namespace GifMaker
+namespace GifRec
 {
     internal sealed class AppSettings
     {
@@ -19,6 +19,8 @@ namespace GifMaker
         public string Encoder { get; set; }
         public string PaletteMode { get; set; }
         public bool Dithering { get; set; }
+        public bool CaptureCursor { get; set; }
+        public string Language { get; set; } // en | ru
 
         public AppSettings()
         {
@@ -35,6 +37,8 @@ namespace GifMaker
             Encoder = "Custom";
             PaletteMode = "Global";
             Dithering = false;
+            CaptureCursor = true;
+            Language = "en";
         }
 
         public static string SettingsPath()
@@ -89,6 +93,10 @@ namespace GifMaker
                         s.PaletteMode = val;
                     else if (string.Equals(key, "Dithering", StringComparison.OrdinalIgnoreCase))
                         s.Dithering = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (string.Equals(key, "CaptureCursor", StringComparison.OrdinalIgnoreCase))
+                        s.CaptureCursor = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (string.Equals(key, "Language", StringComparison.OrdinalIgnoreCase))
+                        s.Language = val;
                 }
             }
             catch { }
@@ -102,7 +110,7 @@ namespace GifMaker
             try
             {
                 StringBuilder sb = new StringBuilder();
-                sb.AppendLine("# GifMaker settings");
+                sb.AppendLine("# GifRec settings");
                 sb.AppendLine("HotkeyModifiers=" + HotkeyModifiers);
                 sb.AppendLine("HotkeyKey=" + HotkeyKey);
                 sb.AppendLine("Fps=" + Fps);
@@ -115,6 +123,8 @@ namespace GifMaker
                 sb.AppendLine("Encoder=" + (Encoder ?? "Custom"));
                 sb.AppendLine("PaletteMode=" + (PaletteMode ?? "Global"));
                 sb.AppendLine("Dithering=" + (Dithering ? "1" : "0"));
+                sb.AppendLine("CaptureCursor=" + (CaptureCursor ? "1" : "0"));
+                sb.AppendLine("Language=" + (Language ?? "en"));
                 File.WriteAllText(SettingsPath(), sb.ToString());
             }
             catch { }
@@ -140,6 +150,8 @@ namespace GifMaker
             if (Encoder != "Custom" && Encoder != "GDI") Encoder = "Custom";
             if (string.IsNullOrEmpty(PaletteMode)) PaletteMode = "Global";
             if (PaletteMode != "Global" && PaletteMode != "PerFrame") PaletteMode = "Global";
+            if (string.IsNullOrEmpty(Language)) Language = "en";
+            if (Language != "en" && Language != "ru") Language = "en";
         }
 
         public string ResolveOutputFolder()

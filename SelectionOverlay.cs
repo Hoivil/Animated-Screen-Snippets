@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace GifMaker
+namespace GifRec
 {
     internal sealed class SelectionOverlay : Form
     {
@@ -224,20 +224,71 @@ namespace GifMaker
             }
             else
             {
-                // Hint text
-                string hint = "Drag to select area. Esc to cancel.";
+                // Hint text on each monitor (top-middle)
+                AppSettings s = null;
+                try { s = AppSettings.Load(); } catch { }
+                string lang = (s != null) ? s.Language : "en";
+                string hint = UiStrings.T(lang, "overlay.hint");
+                string hintAlt = UiStrings.T(lang, "overlay.hintAlt");
+                string hintFolder = UiStrings.T(lang, "overlay.hintFolder");
+                string hintMouse = UiStrings.T(lang, "overlay.hintMouse");
+                string folder = (s != null) ? s.ResolveOutputFolder() : "";
+                string dither = (s != null && s.Dithering) ? (lang == "ru" ? "вкл" : "on") : (lang == "ru" ? "выкл" : "off");
+                string palette = (s != null) ? s.PaletteMode : "Global";
+                if (lang == "ru") palette = (palette == "PerFrame") ? "Per-frame" : "Global";
+                string current = (s != null)
+                    ? string.Format(UiStrings.T(lang, "overlay.hintCurrent"), s.Fps, s.CaptureScalePercent, s.Encoder, dither, palette)
+                    : "";
+                string folderLine = string.Format(UiStrings.T(lang, "overlay.hintFolderCurrent"), folder);
+
                 using (Font f = new Font("Segoe UI", 14, FontStyle.Bold))
+                using (Font f2 = new Font("Segoe UI", 10, FontStyle.Regular))
                 using (SolidBrush bg = new SolidBrush(Color.FromArgb(160, 0, 0, 0)))
                 using (SolidBrush fg = new SolidBrush(Color.White))
+                using (SolidBrush fg2 = new SolidBrush(Color.FromArgb(230, 230, 230, 230)))
                 using (StringFormat sf = new StringFormat())
                 {
                     sf.Alignment = StringAlignment.Center;
-                    sf.LineAlignment = StringAlignment.Center;
-                    Rectangle rc = ClientRectangle;
-                    SizeF sz = g.MeasureString(hint, f);
-                    RectangleF box = new RectangleF((rc.Width - sz.Width) / 2 - 10, 20, sz.Width + 20, sz.Height + 10);
-                    g.FillRectangle(bg, box);
-                    g.DrawString(hint, f, fg, box, sf);
+                    sf.LineAlignment = StringAlignment.Near;
+
+                    Rectangle vs = SystemInformation.VirtualScreen;
+                    Screen[] screens = Screen.AllScreens;
+                    for (int i = 0; i < screens.Length; i++)
+                    {
+                        Rectangle sb = screens[i].Bounds;
+                        Rectangle local = new Rectangle(sb.X - vs.X, sb.Y - vs.Y, sb.Width, sb.Height);
+
+                        string[] lines = new string[] { hintAlt, hintMouse, hintFolder, folderLine, current };
+                        SizeF szMain = g.MeasureString(hint, f);
+                        float maxW = szMain.Width;
+                        for (int li = 0; li < lines.Length; li++)
+                        {
+                            SizeF sz = g.MeasureString(lines[li], f2);
+                            if (sz.Width > maxW) maxW = sz.Width;
+                        }
+
+                        float padX = 18f;
+                        float padY = 10f;
+                        float lineGap = 4f;
+                        float boxW = maxW + padX * 2;
+                        float boxH = padY + szMain.Height + 8 + (lines.Length * (f2.GetHeight(g) + lineGap)) + padY;
+                        float boxX = local.Left + (local.Width - boxW) / 2f;
+                        float boxY = local.Top + 20;
+                        RectangleF box = new RectangleF(boxX, boxY, boxW, boxH);
+                        g.FillRectangle(bg, box);
+
+                        float y = boxY + padY;
+                        RectangleF mainRect = new RectangleF(boxX, y, boxW, szMain.Height + 2);
+                        g.DrawString(hint, f, fg, mainRect, sf);
+                        y += szMain.Height + 8;
+
+                        for (int li = 0; li < lines.Length; li++)
+                        {
+                            RectangleF lineRect = new RectangleF(boxX, y, boxW, f2.GetHeight(g) + 2);
+                            g.DrawString(lines[li], f2, fg2, lineRect, sf);
+                            y += f2.GetHeight(g) + lineGap;
+                        }
+                    }
                 }
             }
         }

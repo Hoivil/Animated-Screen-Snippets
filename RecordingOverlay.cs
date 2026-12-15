@@ -4,7 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace GifMaker
+namespace GifRec
 {
     // Dim overlay over the whole screen with a hole for the recording area.
     internal sealed class RecordingOverlay : Form
@@ -134,6 +134,7 @@ namespace GifMaker
         private readonly Timer _blinkTimer;
         private readonly int _pad = 4;
         private static readonly Color KeyColor = Color.FromArgb(1, 0, 1);
+        private readonly string _moveHintText;
 
         public event Action<Rectangle> RecordingAreaMoved;
 
@@ -158,6 +159,10 @@ namespace GifMaker
             DoubleBuffered = true;
             Cursor = Cursors.SizeAll;
 
+            string lang = "en";
+            try { lang = AppSettings.Load().Language; } catch { }
+            _moveHintText = UiStrings.T(lang, "overlay.moveHint");
+
             _blinkTimer = new Timer();
             _blinkTimer.Interval = 500;
             _blinkTimer.Tick += (s, e) => { _blinkOn = !_blinkOn; if (!IsDisposed) Invalidate(); };
@@ -174,12 +179,13 @@ namespace GifMaker
         private void SyncToRect()
         {
             int extraTop = 64; // room for width label above frame
+            int extraBottom = 34; // room for hint below frame
             int extraSides = 50; // room for side labels
             Rectangle outer = new Rectangle(
                 _recordRectScreen.X - _pad - extraSides,
                 _recordRectScreen.Y - _pad - extraTop,
                 _recordRectScreen.Width + (_pad + extraSides) * 2,
-                _recordRectScreen.Height + _pad * 2 + extraTop);
+                _recordRectScreen.Height + _pad * 2 + extraTop + extraBottom);
 
             Bounds = outer;
             _recordRectLocal = new Rectangle(_pad + extraSides, _pad + extraTop, _recordRectScreen.Width, _recordRectScreen.Height);
@@ -198,11 +204,21 @@ namespace GifMaker
 
             Rectangle borderOuter = new Rectangle(_recordRectLocal.X - _pad, _recordRectLocal.Y - _pad, _recordRectLocal.Width + _pad * 2, _recordRectLocal.Height + _pad * 2);
             Rectangle inner = new Rectangle(_recordRectLocal.X, _recordRectLocal.Y, _recordRectLocal.Width, _recordRectLocal.Height);
+            Rectangle hintRect = new Rectangle(_recordRectLocal.Left, _recordRectLocal.Bottom + 2, _recordRectLocal.Width, 32);
 
             Region rgn = new Region(borderOuter);
             rgn.Exclude(inner);
             rgn.Union(_widthLabelRectLocal);
             rgn.Union(_heightLabelRectLocal);
+            rgn.Union(hintRect);
+
+            // Areas for move arrows (shown when Alt held)
+            int cx = _recordRectLocal.Left + _recordRectLocal.Width / 2;
+            int cy = _recordRectLocal.Top + _recordRectLocal.Height / 2;
+            rgn.Union(new Rectangle(cx - 14, _recordRectLocal.Top - 34, 28, 24));      // up
+            rgn.Union(new Rectangle(cx - 14, _recordRectLocal.Bottom + 10, 28, 24));   // down
+            rgn.Union(new Rectangle(_recordRectLocal.Left - 34, cy - 14, 24, 28));     // left
+            rgn.Union(new Rectangle(_recordRectLocal.Right + 10, cy - 14, 24, 28));    // right
             rgn.Union(new Rectangle(_recordRectLocal.Left - 4, _recordRectLocal.Top - 50, 120, 48));
 
             // When Alt is held, allow grabbing anywhere inside the frame.
@@ -422,19 +438,68 @@ namespace GifMaker
                 g.DrawString(label, f, fg, dotX + dotSize + 5, ly + (padY / 2f));
             }
 
-            if (_insideDragEnabled)
+            // Show hint before Alt is held; hide when Alt is held.
+            if (!_insideDragEnabled)
             {
-                string hint = "hold ALT + drag to move";
+                string hint = _moveHintText ?? "Hold ALT + left mouse button, then drag inside the frame to move";
                 using (Font hf = new Font("Segoe UI", 9, FontStyle.Bold))
                 using (SolidBrush bg = new SolidBrush(Color.FromArgb(140, 0, 0, 0)))
-                using (SolidBrush fg = new SolidBrush(Color.FromArgb(220, 255, 255, 255)))
                 {
-                    SizeF hs2 = g.MeasureString(hint, hf);
-                    float hx2 = r.Left + (r.Width - hs2.Width) / 2f;
-                    float hy2 = r.Bottom + 6;
-                    if (hy2 + hs2.Height > Height - 2) hy2 = r.Top - hs2.Height - 6; // flip above if no space
-                    g.FillRectangle(bg, hx2 - 3, hy2 - 1, hs2.Width + 6, hs2.Height + 2);
-                    g.DrawString(hint, hf, fg, hx2, hy2);
+                    Size ts = TextRenderer.MeasureText(hint, hf, new Size(1000, 100), TextFormatFlags.NoPadding);
+                    float padX = 10f;
+                    float padY = 5f;
+                    float textW = ts.Width + 2f;
+                    float textH = ts.Height;
+                    float hx2 = r.Left + (r.Width - textW) / 2f;
+                    float hy2 = r.Bottom + 8;
+                    float boxW = textW + padX * 2;
+                    float boxH = textH + padY * 2;
+                    if (hy2 + boxH > Height - 2) hy2 = r.Top - boxH - 8; // flip above if no space
+                    if (hx2 - padX < 2) hx2 = 2 + padX;
+                    if (hx2 + textW + padX > Width - 2) hx2 = Width - 2 - textW - padX;
+                    g.FillRectangle(bg, hx2 - padX, hy2 - padY, boxW, boxH);
+                    TextRenderer.DrawText(g, hint, hf, new Point((int)hx2, (int)hy2), Color.FromArgb(230, 255, 255, 255), TextFormatFlags.NoPadding);
+                }
+            }
+            else
+            {
+                // White transparent arrows outside the frame sides when Alt is held.
+                using (SolidBrush arrowBrush = new SolidBrush(Color.FromArgb(120, 255, 255, 255)))
+                {
+                    int cx = r.Left + r.Width / 2;
+                    int cy = r.Top + r.Height / 2;
+                    int s = 10;   // arrow size
+                    int o = 18;   // offset outside frame
+
+                    // Up
+                    Point[] up = new Point[] {
+                        new Point(cx, r.Top - o - s),
+                        new Point(cx - s, r.Top - o + s),
+                        new Point(cx + s, r.Top - o + s)
+                    };
+                    // Down
+                    Point[] down = new Point[] {
+                        new Point(cx, r.Bottom + o + s),
+                        new Point(cx - s, r.Bottom + o - s),
+                        new Point(cx + s, r.Bottom + o - s)
+                    };
+                    // Left
+                    Point[] leftArr = new Point[] {
+                        new Point(r.Left - o - s, cy),
+                        new Point(r.Left - o + s, cy - s),
+                        new Point(r.Left - o + s, cy + s)
+                    };
+                    // Right
+                    Point[] rightArr = new Point[] {
+                        new Point(r.Right + o + s, cy),
+                        new Point(r.Right + o - s, cy - s),
+                        new Point(r.Right + o - s, cy + s)
+                    };
+
+                    g.FillPolygon(arrowBrush, up);
+                    g.FillPolygon(arrowBrush, down);
+                    g.FillPolygon(arrowBrush, leftArr);
+                    g.FillPolygon(arrowBrush, rightArr);
                 }
             }
         }

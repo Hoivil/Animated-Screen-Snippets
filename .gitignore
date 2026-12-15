@@ -10,3 +10,9 @@ _tmp*.ps1
 bin/
 obj/
 *.pdb
+
+# Local helpers / binaries (not source)
+GifRec.exe
+ScRecorder/
+switch-bugged-b.cmd
+switch-working-a.cmd

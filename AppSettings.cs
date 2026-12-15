@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
@@ -38,7 +39,27 @@ namespace GifRec
             PaletteMode = "Global";
             Dithering = false;
             CaptureCursor = true;
-            Language = "en";
+            Language = DefaultLanguage();
+        }
+
+        private static string DefaultLanguage()
+        {
+            try
+            {
+                CultureInfo ci = CultureInfo.CurrentUICulture;
+                if (ci != null)
+                {
+                    string name = ci.Name ?? "";
+                    string two = ci.TwoLetterISOLanguageName ?? "";
+                    if (name.StartsWith("ru", StringComparison.OrdinalIgnoreCase) ||
+                        two.Equals("ru", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return "ru";
+                    }
+                }
+            }
+            catch { }
+            return "en";
         }
 
         public static string SettingsPath()

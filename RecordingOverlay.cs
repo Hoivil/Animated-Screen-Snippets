@@ -129,12 +129,14 @@ namespace GifRec
         private bool _insideDragEnabled;
         private bool _pendingDisableInsideDrag;
         private bool _blinkOn = true;
+        private int _animTick;
         private Point _dragStartScreen;
         private Rectangle _dragStartRect;
         private readonly Timer _blinkTimer;
         private readonly int _pad = 4;
         private static readonly Color KeyColor = Color.FromArgb(1, 0, 1);
         private readonly string _moveHintText;
+        private readonly string _lang;
 
         public event Action<Rectangle> RecordingAreaMoved;
 
@@ -161,11 +163,17 @@ namespace GifRec
 
             string lang = "en";
             try { lang = AppSettings.Load().Language; } catch { }
+            _lang = lang;
             _moveHintText = UiStrings.T(lang, "overlay.moveHint");
 
             _blinkTimer = new Timer();
-            _blinkTimer.Interval = 500;
-            _blinkTimer.Tick += (s, e) => { _blinkOn = !_blinkOn; if (!IsDisposed) Invalidate(); };
+            _blinkTimer.Interval = 60;
+            _blinkTimer.Tick += (s, e) =>
+            {
+                _animTick++;
+                if (_animTick % 8 == 0) _blinkOn = !_blinkOn; // blink ~480ms
+                if (!IsDisposed) Invalidate();
+            };
 
             SyncToRect();
             _blinkTimer.Start();
@@ -179,8 +187,8 @@ namespace GifRec
         private void SyncToRect()
         {
             int extraTop = 64; // room for width label above frame
-            int extraBottom = 34; // room for hint below frame
-            int extraSides = 50; // room for side labels
+            int extraBottom = 64; // room for hint below frame
+            int extraSides = Math.Max(50, (760 - _recordRectScreen.Width) / 2); // ensure hint fits regardless of frame size
             Rectangle outer = new Rectangle(
                 _recordRectScreen.X - _pad - extraSides,
                 _recordRectScreen.Y - _pad - extraTop,
@@ -204,7 +212,10 @@ namespace GifRec
 
             Rectangle borderOuter = new Rectangle(_recordRectLocal.X - _pad, _recordRectLocal.Y - _pad, _recordRectLocal.Width + _pad * 2, _recordRectLocal.Height + _pad * 2);
             Rectangle inner = new Rectangle(_recordRectLocal.X, _recordRectLocal.Y, _recordRectLocal.Width, _recordRectLocal.Height);
-            Rectangle hintRect = new Rectangle(_recordRectLocal.Left, _recordRectLocal.Bottom + 2, _recordRectLocal.Width, 32);
+            int hintW = 700;
+            int hintH = 56;
+            int hintX = _recordRectLocal.Left + (_recordRectLocal.Width - hintW) / 2;
+            Rectangle hintRect = new Rectangle(hintX, _recordRectLocal.Bottom + 2, hintW, hintH);
 
             Region rgn = new Region(borderOuter);
             rgn.Exclude(inner);
@@ -219,6 +230,10 @@ namespace GifRec
             rgn.Union(new Rectangle(cx - 14, _recordRectLocal.Bottom + 10, 28, 24));   // down
             rgn.Union(new Rectangle(_recordRectLocal.Left - 34, cy - 14, 24, 28));     // left
             rgn.Union(new Rectangle(_recordRectLocal.Right + 10, cy - 14, 24, 28));    // right
+
+            // Horns area (666x666 easter egg)
+            rgn.Union(new Rectangle(_recordRectLocal.Left + 4, _recordRectLocal.Top - 28, 28, 30));
+            rgn.Union(new Rectangle(_recordRectLocal.Right - 32, _recordRectLocal.Top - 28, 28, 30));
             rgn.Union(new Rectangle(_recordRectLocal.Left - 4, _recordRectLocal.Top - 50, 120, 48));
 
             // When Alt is held, allow grabbing anywhere inside the frame.
@@ -355,9 +370,11 @@ namespace GifRec
             Rectangle frame = new Rectangle(r.Left - 2, r.Top - 2, r.Width + 3, r.Height + 3);
             int cornerLen = 14;
             int midLen = 10;
+            Color accent = GetFrameAccentColor();
+            Color dashColor = Color.FromArgb(170, accent.R, accent.G, accent.B);
 
             // Dotted/dashed base lines
-            using (Pen dashPen = new Pen(Color.FromArgb(170, 255, 70, 70), 1))
+            using (Pen dashPen = new Pen(dashColor, 1))
             {
                 dashPen.DashStyle = DashStyle.Custom;
                 dashPen.DashPattern = new float[] { 2f, 4f };
@@ -365,7 +382,7 @@ namespace GifRec
             }
 
             // Solid corners and mid-side marks
-            using (Pen solidPen = new Pen(Color.FromArgb(235, 255, 60, 60), 2))
+            using (Pen solidPen = new Pen(accent, 2))
             {
                 // Top-left
                 g.DrawLine(solidPen, frame.Left, frame.Top, frame.Left + cornerLen, frame.Top);
@@ -391,7 +408,35 @@ namespace GifRec
 
 
 
-            // REC badge with blinking dot + small dimensions
+            bool demonMode = (_recordRectScreen.Width == 666 && _recordRectScreen.Height == 666);
+            if (demonMode)
+            {
+                // Little horns on top corners
+                using (SolidBrush hornFill = new SolidBrush(Color.FromArgb(230, 255, 40, 40)))
+                using (Pen hornPen = new Pen(Color.FromArgb(255, 255, 120, 120), 1))
+                {
+                    Point[] leftHorn = new Point[]
+                    {
+                        new Point(r.Left + 10, r.Top - 2),
+                        new Point(r.Left + 24, r.Top - 2),
+                        new Point(r.Left + 8, r.Top - 24)
+                    };
+                    Point[] rightHorn = new Point[]
+                    {
+                        new Point(r.Right - 24, r.Top - 2),
+                        new Point(r.Right - 10, r.Top - 2),
+                        new Point(r.Right - 8, r.Top - 24)
+                    };
+                    g.FillPolygon(hornFill, leftHorn);
+                    g.DrawPolygon(hornPen, leftHorn);
+                    g.FillPolygon(hornFill, rightHorn);
+                    g.DrawPolygon(hornPen, rightHorn);
+                }
+            }
+
+            // REC badge with blinking dot + small dimensions (hidden in demon mode)
+            if (!demonMode)
+            {
             string label = "REC";
             string dimLabel = _recordRectScreen.Width.ToString() + " x " + _recordRectScreen.Height.ToString();
             using (Font f = new Font("Segoe UI", 8, FontStyle.Bold))
@@ -437,19 +482,24 @@ namespace GifRec
 
                 g.DrawString(label, f, fg, dotX + dotSize + 5, ly + (padY / 2f));
             }
+            }
 
             // Show hint before Alt is held; hide when Alt is held.
             if (!_insideDragEnabled)
             {
                 string hint = _moveHintText ?? "Hold ALT + left mouse button, then drag inside the frame to move";
+                if (_recordRectScreen.Width == 42 && _recordRectScreen.Height == 42)
+                {
+                    hint = (_lang == "ru") ? "Без паники" : "Don't Panic";
+                }
                 using (Font hf = new Font("Segoe UI", 9, FontStyle.Bold))
                 using (SolidBrush bg = new SolidBrush(Color.FromArgb(140, 0, 0, 0)))
                 {
-                    Size ts = TextRenderer.MeasureText(hint, hf, new Size(1000, 100), TextFormatFlags.NoPadding);
-                    float padX = 10f;
-                    float padY = 5f;
+                    Size ts = TextRenderer.MeasureText(hint, hf, new Size(1200, 200), TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+                    float padX = 12f;
+                    float padY = 6f;
                     float textW = ts.Width + 2f;
-                    float textH = ts.Height;
+                    float textH = ts.Height + 2f;
                     float hx2 = r.Left + (r.Width - textW) / 2f;
                     float hy2 = r.Bottom + 8;
                     float boxW = textW + padX * 2;
@@ -458,7 +508,8 @@ namespace GifRec
                     if (hx2 - padX < 2) hx2 = 2 + padX;
                     if (hx2 + textW + padX > Width - 2) hx2 = Width - 2 - textW - padX;
                     g.FillRectangle(bg, hx2 - padX, hy2 - padY, boxW, boxH);
-                    TextRenderer.DrawText(g, hint, hf, new Point((int)hx2, (int)hy2), Color.FromArgb(230, 255, 255, 255), TextFormatFlags.NoPadding);
+                    Rectangle textRect = new Rectangle((int)hx2, (int)hy2, (int)textW + 2, (int)textH + 2);
+                    TextRenderer.DrawText(g, hint, hf, textRect, Color.FromArgb(230, 255, 255, 255), TextFormatFlags.HorizontalCenter | TextFormatFlags.Top);
                 }
             }
             else
@@ -502,6 +553,36 @@ namespace GifRec
                     g.FillPolygon(arrowBrush, rightArr);
                 }
             }
+        }
+
+        private Color GetFrameAccentColor()
+        {
+            if (_recordRectScreen.Width == 666 && _recordRectScreen.Height == 666)
+            {
+                return Color.FromArgb(245, 255, 40, 40);
+            }
+            if ((_recordRectScreen.Width == 420 && _recordRectScreen.Height == 420) || (_recordRectScreen.Width == 228 && _recordRectScreen.Height == 228))
+            {
+                // Slow smooth cycle: violet -> red -> green -> violet
+                Color[] colors = new Color[]
+                {
+                    Color.FromArgb(235, 190, 70, 255), // violet
+                    Color.FromArgb(235, 255, 60, 80),  // red
+                    Color.FromArgb(235, 70, 255, 120)  // green
+                };
+                double speed = 0.02;
+                double p = (_animTick * speed) % colors.Length;
+                int i = (int)Math.Floor(p);
+                int j = (i + 1) % colors.Length;
+                double t = p - i;
+                // smoothstep
+                t = t * t * (3 - 2 * t);
+                int r = (int)(colors[i].R + (colors[j].R - colors[i].R) * t);
+                int g = (int)(colors[i].G + (colors[j].G - colors[i].G) * t);
+                int b = (int)(colors[i].B + (colors[j].B - colors[i].B) * t);
+                return Color.FromArgb(235, r, g, b);
+            }
+            return Color.FromArgb(235, 255, 60, 60);
         }
 
         private static GraphicsPath RoundedRect(Rectangle r, int radius)

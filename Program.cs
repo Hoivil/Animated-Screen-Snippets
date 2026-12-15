@@ -24,7 +24,9 @@ namespace GifRec
             {
                 if (!createdNew)
                 {
-                    MessageBox.Show(UiStrings.T("en", "msg.alreadyRunning"), UiStrings.T("en", "msg.alreadyRunningTitle"),
+                    string lang = "en";
+                    try { lang = AppSettings.Load().Language; } catch { }
+                    MessageBox.Show(UiStrings.T(lang, "msg.alreadyRunning"), UiStrings.T(lang, "msg.alreadyRunningTitle"),
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }

@@ -136,6 +136,31 @@ namespace GifMaker
             return MedianCut(px, maxColors);
         }
 
+        public static void PrepareGlobalPalette(Bitmap sample, int maxColors, out byte[] gct, out byte[] lookup, out int colorBits)
+        {
+            List<Bitmap> one = new List<Bitmap>();
+            one.Add(sample);
+            int[][] palette = BuildGlobalPalette(one, maxColors);
+            lookup = BuildLookup(palette);
+
+            int colorCount = palette.Length;
+            colorBits = BitsNeeded(colorCount - 1);
+            if (colorBits < 2) colorBits = 2;
+            int tableSize = 1 << colorBits;
+            gct = new byte[tableSize * 3];
+            for (int i = 0; i < colorCount; i++)
+            {
+                gct[i * 3 + 0] = (byte)palette[i][0];
+                gct[i * 3 + 1] = (byte)palette[i][1];
+                gct[i * 3 + 2] = (byte)palette[i][2];
+            }
+        }
+
+        public static byte[] EncodeFrameData(Bitmap bmp, int delayHundredths, int colorBits, byte[] lookup)
+        {
+            return EncodeFrame(bmp, delayHundredths, colorBits, lookup);
+        }
+
         private static int[][] MedianCut(int[] px, int maxColors)
         {
             List<int[]> boxes = new List<int[]>();

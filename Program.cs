@@ -274,7 +274,7 @@ namespace GifMaker
                                 {
                                     if (_recorder != null && _recorder.IsRecording)
                                     {
-                                        StopRecordingAndSave(true);
+                                        StopRecordingAndSave();
                                     }
                                 }
                                 catch { }
@@ -487,11 +487,6 @@ namespace GifMaker
         }
 
         private void StopRecordingAndSave()
-        {
-            StopRecordingAndSave(false);
-        }
-
-        private void StopRecordingAndSave(bool maxTimeReached)
         {
             if (_recorder == null || !_recorder.IsRecording)
             {

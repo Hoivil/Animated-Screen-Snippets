@@ -1,8 +1,12 @@
-﻿# Build output
-GifMaker.exe
-
-# Generated gifs
-gifs/*.gif
-
-# Local settings
+﻿# Local/runtime files
+settings.ini
 settings.cfg
+gifmaker_debug.log
+_tmp*.py
+_tmp*.ps1
+*.zip
+
+# Build/temp
+bin/
+obj/
+*.pdb

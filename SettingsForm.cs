@@ -12,6 +12,9 @@ namespace GifRec
         private uint _hkKey;
 
         private TextBox _hotkeyBox;
+        private TextBox _frameHotkeyBox;
+        private uint _frameHkModifiers;
+        private uint _frameHkKey;
         private ComboBox _fpsBox;
         private NumericUpDown _durationBox;
         private ComboBox _soundBox;
@@ -21,6 +24,13 @@ namespace GifRec
         private ComboBox _paletteModeBox;
         private CheckBox _ditherBox;
         private CheckBox _captureCursorBox;
+        private CheckBox _clickEffectsBox;
+        private CheckBox _keepFrameBox;
+        private CheckBox _showKeysBox;
+        private ComboBox _keyPosBox;
+        private string _clickColorLeft;
+        private string _clickColorRight;
+        private string _clickColorMiddle;
         private ComboBox _languageBox;
         private TextBox _outputBox;
         private TextBox _trayIconBox;
@@ -41,297 +51,345 @@ namespace GifRec
             _settings = settings;
             _hkModifiers = settings.HotkeyModifiers;
             _hkKey = settings.HotkeyKey;
+            _frameHkModifiers = settings.FrameHotkeyModifiers;
+            _frameHkKey = settings.FrameHotkeyKey;
 
             Text = UiStrings.T(_settings.Language, "settings.title");
             Font = SystemFonts.MessageBoxFont;
             AutoScaleMode = AutoScaleMode.Dpi;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
+            FormBorderStyle = FormBorderStyle.Sizable;
             StartPosition = FormStartPosition.Manual;
-            MaximizeBox = false;
+            MaximizeBox = true;
             MinimizeBox = false;
             ShowInTaskbar = false;
             TopMost = true;
             AutoScroll = true;
-            ClientSize = new Size(540, 640);
+            ClientSize = new Size(740, 640);
+            MinimumSize = new Size(740, 500);
+
+            int left = 12;
+            int inputLeft = 170;
+            int y = 14;
+
+            // --- Hotkeys ---
+            Label lblHotkeys = new Label();
+            lblHotkeys.Text = (_settings.Language == "ru") ? "Горячие клавиши" : "Hotkeys";
+            lblHotkeys.Left = left; lblHotkeys.Top = y; lblHotkeys.Width = 200;
+            lblHotkeys.Font = new Font(Font, FontStyle.Bold);
+            y += 24;
 
             Label lblHotkey = new Label();
             lblHotkey.Text = UiStrings.T(_settings.Language, "settings.hotkey");
-            lblHotkey.Left = 12;
-            lblHotkey.Top = 18;
-            lblHotkey.Width = 130;
+            lblHotkey.Left = left; lblHotkey.Top = y + 3; lblHotkey.Width = 150;
 
             _hotkeyBox = new TextBox();
-            _hotkeyBox.Left = 150;
-            _hotkeyBox.Top = 15;
-            _hotkeyBox.Width = 260;
+            _hotkeyBox.Left = inputLeft; _hotkeyBox.Top = y; _hotkeyBox.Width = 230;
             _hotkeyBox.ReadOnly = true;
             _hotkeyBox.Text = AppSettings.HotkeyText(_hkModifiers, _hkKey);
             _hotkeyBox.KeyDown += HotkeyBox_KeyDown;
 
             Label lblHotkeyHint = new Label();
-            lblHotkeyHint.Text = UiStrings.T(_settings.Language, "settings.hotkeyHint");
-            lblHotkeyHint.Left = 150;
-            lblHotkeyHint.Top = 40;
-            lblHotkeyHint.Width = 270;
-            lblHotkeyHint.Height = 30;
+            lblHotkeyHint.Text = (_settings.Language == "ru") ? "Глобальная (работает везде)." : "Global hotkey (works anywhere).";
+            lblHotkeyHint.Left = inputLeft + 236; lblHotkeyHint.Top = y + 3; lblHotkeyHint.Width = 280;
             lblHotkeyHint.ForeColor = Color.DimGray;
+            y += 30;
+
+            Label lblFrameHotkey = new Label();
+            lblFrameHotkey.Text = (_settings.Language == "ru") ? "Клавиша кадра:" : "Frame hotkey:";
+            lblFrameHotkey.Left = left; lblFrameHotkey.Top = y + 3; lblFrameHotkey.Width = 150;
+
+            _frameHotkeyBox = new TextBox();
+            _frameHotkeyBox.Left = inputLeft; _frameHotkeyBox.Top = y; _frameHotkeyBox.Width = 230;
+            _frameHotkeyBox.ReadOnly = true;
+            _frameHotkeyBox.Text = AppSettings.HotkeyText(_frameHkModifiers, _frameHkKey);
+            _frameHotkeyBox.KeyDown += FrameHotkeyBox_KeyDown;
+
+            Label lblFrameHotkeyHint = new Label();
+            lblFrameHotkeyHint.Text = (_settings.Language == "ru") ? "Старт/стоп, когда кадр в фокусе (по умолч.: Space)." : "Record/Stop while frame is focused (default: Space).";
+            lblFrameHotkeyHint.Left = inputLeft + 236; lblFrameHotkeyHint.Top = y + 3; lblFrameHotkeyHint.Width = 320;
+            lblFrameHotkeyHint.ForeColor = Color.DimGray;
+            y += 38;
+
+            // --- Recording ---
+            Label lblRec = new Label();
+            lblRec.Text = (_settings.Language == "ru") ? "Запись" : "Recording";
+            lblRec.Left = left; lblRec.Top = y; lblRec.Width = 200;
+            lblRec.Font = new Font(Font, FontStyle.Bold);
+            y += 24;
 
             Label lblFps = new Label();
             lblFps.Text = UiStrings.T(_settings.Language, "settings.fps");
-            lblFps.Left = 12;
-            lblFps.Top = 115;
-            lblFps.Width = 130;
+            lblFps.Left = left; lblFps.Top = y + 3; lblFps.Width = 150;
 
             _fpsBox = new ComboBox();
-            _fpsBox.Left = 150;
-            _fpsBox.Top = 112;
-            _fpsBox.Width = 100;
+            _fpsBox.Left = inputLeft; _fpsBox.Top = y; _fpsBox.Width = 80;
             _fpsBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            _fpsBox.Items.Add("10");
-            _fpsBox.Items.Add("15");
-            _fpsBox.Items.Add("24");
-            _fpsBox.Items.Add("30");
-            _fpsBox.Items.Add("60");
+            _fpsBox.Items.Add("10"); _fpsBox.Items.Add("15"); _fpsBox.Items.Add("24"); _fpsBox.Items.Add("30"); _fpsBox.Items.Add("60");
             SelectFps(settings.Fps);
 
             Label lblFpsHint = new Label();
             lblFpsHint.Text = UiStrings.T(_settings.Language, "settings.fpsHint");
-            lblFpsHint.Left = 150;
-            lblFpsHint.Top = 140;
-            lblFpsHint.Width = 280;
-            lblFpsHint.Height = 20;
+            lblFpsHint.Left = inputLeft + 90; lblFpsHint.Top = y + 3; lblFpsHint.Width = 430; lblFpsHint.Height = 18;
             lblFpsHint.ForeColor = Color.DimGray;
+            y += 30;
 
             Label lblDur = new Label();
             lblDur.Text = UiStrings.T(_settings.Language, "settings.maxTime");
-            lblDur.Left = 12;
-            lblDur.Top = 175;
-            lblDur.Width = 130;
+            lblDur.Left = left; lblDur.Top = y + 3; lblDur.Width = 150;
 
             _durationBox = new NumericUpDown();
-            _durationBox.Left = 150;
-            _durationBox.Top = 172;
-            _durationBox.Width = 100;
-            _durationBox.Minimum = 1;
-            _durationBox.Maximum = 600;
+            _durationBox.Left = inputLeft; _durationBox.Top = y; _durationBox.Width = 80;
+            _durationBox.Minimum = 1; _durationBox.Maximum = 600;
             _durationBox.Value = Math.Max(1, Math.Min(600, settings.MaxDurationSeconds));
 
             Label lblDurSec = new Label();
             lblDurSec.Text = UiStrings.T(_settings.Language, "settings.seconds");
-            lblDurSec.Left = 255;
-            lblDurSec.Top = 175;
-            lblDurSec.Width = 70;
+            lblDurSec.Left = inputLeft + 86; lblDurSec.Top = y + 3; lblDurSec.Width = 55;
+            y += 26;
 
             Label lblDurHint = new Label();
             lblDurHint.Text = UiStrings.T(_settings.Language, "settings.maxTimeHint");
-            lblDurHint.Left = 150;
-            lblDurHint.Top = 198;
-            lblDurHint.Width = 280;
-            lblDurHint.Height = 20;
+            lblDurHint.Left = inputLeft; lblDurHint.Top = y; lblDurHint.Width = 520; lblDurHint.Height = 18;
             lblDurHint.ForeColor = Color.DimGray;
+            y += 22;
 
             Label lblScale = new Label();
             lblScale.Text = UiStrings.T(_settings.Language, "settings.scale");
-            lblScale.Left = 12;
-            lblScale.Top = 235;
-            lblScale.Width = 130;
+            lblScale.Left = left; lblScale.Top = y + 3; lblScale.Width = 150;
 
             _scaleBox = new ComboBox();
-            _scaleBox.Left = 150;
-            _scaleBox.Top = 232;
-            _scaleBox.Width = 120;
+            _scaleBox.Left = inputLeft; _scaleBox.Top = y; _scaleBox.Width = 100;
             _scaleBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            _scaleBox.Items.Add("100% (default)");
-            _scaleBox.Items.Add("75%");
-            _scaleBox.Items.Add("50%");
-            _scaleBox.Items.Add("25%");
+            _scaleBox.Items.Add("100% (default)"); _scaleBox.Items.Add("75%"); _scaleBox.Items.Add("50%"); _scaleBox.Items.Add("25%");
             SelectScale(_settings.CaptureScalePercent);
 
             Label lblColor = new Label();
             lblColor.Text = "Colors:";
-            lblColor.Left = 285;
-            lblColor.Top = 235;
-            lblColor.Width = 45;
+            lblColor.Left = inputLeft + 115; lblColor.Top = y + 3; lblColor.Width = 45;
 
             _colorBox = new ComboBox();
-            _colorBox.Left = 330;
-            _colorBox.Top = 232;
-            _colorBox.Width = 120;
+            _colorBox.Left = inputLeft + 160; _colorBox.Top = y; _colorBox.Width = 90;
             _colorBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            _colorBox.Items.Add("256 (max)");
-            _colorBox.Items.Add("128");
-            _colorBox.Items.Add("64");
-            _colorBox.Items.Add("32");
-            _colorBox.Items.Add("16");
+            _colorBox.Items.Add("256 (max)"); _colorBox.Items.Add("128"); _colorBox.Items.Add("64"); _colorBox.Items.Add("32"); _colorBox.Items.Add("16");
             SelectGifColors(_settings.GifColors);
+            y += 30;
 
-            Label lblEncoder = new Label();
-            lblEncoder.Text = "GIF encoder:";
-            lblEncoder.Left = 12;
-            lblEncoder.Top = 270;
-            lblEncoder.Width = 130;
+            _keepFrameBox = new CheckBox();
+            _keepFrameBox.Text = (_settings.Language == "ru") ? "Оставлять рамку после записи" : "Keep frame after recording";
+            _keepFrameBox.Left = inputLeft; _keepFrameBox.Top = y; _keepFrameBox.Width = 280;
+            _keepFrameBox.Checked = _settings.KeepFrameAfterRecording;
+            y += 34;
 
-            _encoderBox = new ComboBox();
-            _encoderBox.Left = 150;
-            _encoderBox.Top = 267;
-            _encoderBox.Width = 180;
-            _encoderBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            _encoderBox.Items.Add("Custom (default)");
-            _encoderBox.Items.Add("GDI+ (built-in)");
-            SelectEncoder(_settings.Encoder);
-
-            Label lblEncHint = new Label();
-            lblEncHint.Text = "GDI+ is simpler but no color/palette control.";
-            lblEncHint.Left = 340;
-            lblEncHint.Top = 270;
-            lblEncHint.Width = 170;
-            lblEncHint.Height = 20;
-            lblEncHint.ForeColor = Color.DimGray;
-
-            Label lblPalette = new Label();
-            lblPalette.Text = "Palette mode:";
-            lblPalette.Left = 12;
-            lblPalette.Top = 302;
-            lblPalette.Width = 130;
-
-            _paletteModeBox = new ComboBox();
-            _paletteModeBox.Left = 150;
-            _paletteModeBox.Top = 299;
-            _paletteModeBox.Width = 180;
-            _paletteModeBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            _paletteModeBox.Items.Add("Global (stable)");
-            _paletteModeBox.Items.Add("Per-frame (more accurate)");
-            SelectPaletteMode(_settings.PaletteMode);
-
-            _ditherBox = new CheckBox();
-            _ditherBox.Text = (_settings.Language == "ru" ? "Дизеринг" : "Dithering");
-            _ditherBox.Left = 340;
-            _ditherBox.Top = 300;
-            _ditherBox.Width = 90;
-            _ditherBox.Checked = _settings.Dithering;
+            // --- Mouse & effects ---
+            Label lblMouse = new Label();
+            lblMouse.Text = (_settings.Language == "ru") ? "Мышь и эффекты" : "Mouse & effects";
+            lblMouse.Left = left; lblMouse.Top = y; lblMouse.Width = 200;
+            lblMouse.Font = new Font(Font, FontStyle.Bold);
+            y += 24;
 
             _captureCursorBox = new CheckBox();
             _captureCursorBox.Text = UiStrings.T(_settings.Language, "settings.captureCursor");
-            _captureCursorBox.Left = 150;
-            _captureCursorBox.Top = 72;
-            _captureCursorBox.Width = 170;
+            _captureCursorBox.Left = inputLeft; _captureCursorBox.Top = y; _captureCursorBox.Width = 180;
             _captureCursorBox.Checked = _settings.CaptureCursor;
+            y += 26;
 
-            Label lblLang = new Label();
-            lblLang.Text = UiStrings.T(_settings.Language, "settings.language");
-            lblLang.Left = 340;
-            lblLang.Top = 74;
-            lblLang.Width = 60;
+            _clickEffectsBox = new CheckBox();
+            _clickEffectsBox.Text = UiStrings.T(_settings.Language, "settings.clickEffects");
+            _clickEffectsBox.Left = inputLeft; _clickEffectsBox.Top = y; _clickEffectsBox.Width = 200;
+            _clickEffectsBox.Checked = _settings.ShowClickEffects;
+            _captureCursorBox.CheckedChanged += (s, e) => { if (_clickEffectsBox != null) _clickEffectsBox.Enabled = _captureCursorBox.Checked; };
+            _clickEffectsBox.Enabled = _captureCursorBox.Checked;
+            _clickColorLeft = _settings.ClickColorLeft;
+            _clickColorRight = _settings.ClickColorRight;
+            _clickColorMiddle = _settings.ClickColorMiddle;
 
-            _languageBox = new ComboBox();
-            _languageBox.Left = 405;
-            _languageBox.Top = 71;
-            _languageBox.Width = 120;
-            _languageBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            _languageBox.Items.Add("English");
-            _languageBox.Items.Add("Русский");
-            _languageBox.SelectedIndex = string.Equals(_settings.Language, "ru", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            Button btnClickFxColors = new Button();
+            btnClickFxColors.Text = "⚙";
+            btnClickFxColors.Left = inputLeft + 205; btnClickFxColors.Top = y - 2; btnClickFxColors.Width = 28; btnClickFxColors.Height = 24;
+            btnClickFxColors.FlatStyle = FlatStyle.System;
+            btnClickFxColors.Click += (s, e) => OpenClickColorDialog();
+            Controls.Add(btnClickFxColors);
+            y += 30;
 
-            Label lblPalHint = new Label();
-            lblPalHint.Text = UiStrings.T(_settings.Language, "settings.paletteHint");
-            lblPalHint.Left = 320;
-            lblPalHint.Top = 327;
-            lblPalHint.Width = 190;
-            lblPalHint.Height = 20;
-            lblPalHint.ForeColor = Color.DimGray;
+            _showKeysBox = new CheckBox();
+            _showKeysBox.Text = (_settings.Language == "ru") ? "Показывать нажатия клавиш" : "Show keystrokes";
+            _showKeysBox.Left = inputLeft; _showKeysBox.Top = y; _showKeysBox.Width = 200;
+            _showKeysBox.Checked = _settings.ShowKeystrokes;
 
-            _encoderBox.SelectedIndexChanged += (s, e) => UpdateEncoderOptionState();
+            Label lblKeyPos = new Label();
+            lblKeyPos.Text = (_settings.Language == "ru") ? "Позиция:" : "Position:";
+            lblKeyPos.Left = inputLeft + 210; lblKeyPos.Top = y + 3; lblKeyPos.Width = 60;
+
+            _keyPosBox = new ComboBox();
+            _keyPosBox.Left = inputLeft + 275; _keyPosBox.Top = y - 1; _keyPosBox.Width = 120;
+            _keyPosBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _keyPosBox.Items.Add("Top-left");
+            _keyPosBox.Items.Add("Top-right");
+            _keyPosBox.Items.Add("Bottom-left");
+            _keyPosBox.Items.Add("Bottom-right");
+            _keyPosBox.Items.Add("Near cursor");
+            string kp = (_settings.KeystrokePosition ?? "TopLeft").Trim();
+            if (string.Equals(kp, "TopRight", StringComparison.OrdinalIgnoreCase)) _keyPosBox.SelectedIndex = 1;
+            else if (string.Equals(kp, "BottomLeft", StringComparison.OrdinalIgnoreCase)) _keyPosBox.SelectedIndex = 2;
+            else if (string.Equals(kp, "BottomRight", StringComparison.OrdinalIgnoreCase)) _keyPosBox.SelectedIndex = 3;
+            else if (string.Equals(kp, "NearCursor", StringComparison.OrdinalIgnoreCase) || string.Equals(kp, "Near cursor", StringComparison.OrdinalIgnoreCase)) _keyPosBox.SelectedIndex = 4;
+            else _keyPosBox.SelectedIndex = 0;
+
+            Controls.Add(lblKeyPos);
+            Controls.Add(_keyPosBox);
+            y += 34;
+
+            // --- Output ---
+            Label lblOutSection = new Label();
+            lblOutSection.Text = (_settings.Language == "ru") ? "Сохранение и звук" : "Output & sound";
+            lblOutSection.Left = left; lblOutSection.Top = y; lblOutSection.Width = 200;
+            lblOutSection.Font = new Font(Font, FontStyle.Bold);
+            y += 24;
 
             Label lblSound = new Label();
             lblSound.Text = UiStrings.T(_settings.Language, "settings.sound");
-            lblSound.Left = 12;
-            lblSound.Top = 355;
-            lblSound.Width = 130;
+            lblSound.Left = left; lblSound.Top = y + 3; lblSound.Width = 150;
 
             _soundBox = new ComboBox();
-            _soundBox.Left = 150;
-            _soundBox.Top = 352;
-            _soundBox.Width = 140;
+            _soundBox.Left = inputLeft; _soundBox.Top = y; _soundBox.Width = 140;
             _soundBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            _soundBox.Items.Add("None");
-            _soundBox.Items.Add("SoftPop");
-            _soundBox.Items.Add("SoftChime");
-            _soundBox.Items.Add("Asterisk");
-            _soundBox.Items.Add("Beep");
+            _soundBox.Items.Add("None"); _soundBox.Items.Add("SoftPop"); _soundBox.Items.Add("SoftChime"); _soundBox.Items.Add("Asterisk"); _soundBox.Items.Add("Beep");
             SelectSound(_settings.NotificationSound);
 
             Button btnTestSound = new Button();
             btnTestSound.Text = UiStrings.T(_settings.Language, "settings.test");
-            btnTestSound.Left = 300;
-            btnTestSound.Top = 351;
-            btnTestSound.Width = 60;
+            btnTestSound.Left = inputLeft + 150; btnTestSound.Top = y - 1; btnTestSound.Width = 60; btnTestSound.Height = 24;
             btnTestSound.Click += (s, e) =>
             {
                 try { NotificationSoundPlayer.Play(_soundBox.SelectedItem != null ? _soundBox.SelectedItem.ToString() : "None"); } catch { }
             };
+            y += 32;
 
             Label lblOut = new Label();
-            lblOut.Text = "GIF save folder:";
-            lblOut.Left = 12;
-            lblOut.Top = 390;
-            lblOut.Width = 130;
+            lblOut.Text = (_settings.Language == "ru") ? "Папка GIF:" : "GIF save folder:";
+            lblOut.Left = left; lblOut.Top = y + 3; lblOut.Width = 150;
 
             _outputBox = new TextBox();
-            _outputBox.Left = 150;
-            _outputBox.Top = 387;
-            _outputBox.Width = 260;
+            _outputBox.Left = inputLeft; _outputBox.Top = y; _outputBox.Width = 320;
             _outputBox.Text = _settings.ResolveOutputFolder();
 
             Button btnBrowse = new Button();
             btnBrowse.Text = UiStrings.T(_settings.Language, "settings.browse");
-            btnBrowse.Left = 420;
-            btnBrowse.Top = 386;
-            btnBrowse.Width = 75;
+            btnBrowse.Left = inputLeft + 328; btnBrowse.Top = y - 1; btnBrowse.Width = 75; btnBrowse.Height = 24;
             btnBrowse.Click += (s, e) => BrowseOutputFolder();
+            y += 28;
 
             Label lblOutHint = new Label();
-            lblOutHint.Text = "All recordings are saved here (shared across versions if you set the same folder).";
-            lblOutHint.Left = 150;
-            lblOutHint.Top = 413;
-            lblOutHint.Width = 355;
-            lblOutHint.Height = 20;
+            lblOutHint.Text = (_settings.Language == "ru") ? "Все записи сохраняются сюда." : "All recordings are saved here.";
+            lblOutHint.Left = inputLeft; lblOutHint.Top = y; lblOutHint.Width = 500; lblOutHint.Height = 18;
             lblOutHint.ForeColor = Color.DimGray;
+            y += 30;
+
+            // --- Quality ---
+            Label lblQuality = new Label();
+            lblQuality.Text = (_settings.Language == "ru") ? "Качество GIF" : "GIF quality";
+            lblQuality.Left = left; lblQuality.Top = y; lblQuality.Width = 200;
+            lblQuality.Font = new Font(Font, FontStyle.Bold);
+            y += 24;
+
+            Label lblEncoder = new Label();
+            lblEncoder.Text = "GIF encoder:";
+            lblEncoder.Left = left; lblEncoder.Top = y + 3; lblEncoder.Width = 150;
+
+            _encoderBox = new ComboBox();
+            _encoderBox.Left = inputLeft; _encoderBox.Top = y; _encoderBox.Width = 160;
+            _encoderBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _encoderBox.Items.Add("Custom (default)"); _encoderBox.Items.Add("GDI+ (built-in)");
+            SelectEncoder(_settings.Encoder);
+
+            Label lblEncHint = new Label();
+            lblEncHint.Text = "GDI+ = simpler, no palette control.";
+            lblEncHint.Left = inputLeft + 170; lblEncHint.Top = y + 3; lblEncHint.Width = 340; lblEncHint.Height = 18;
+            lblEncHint.ForeColor = Color.DimGray;
+            y += 30;
+
+            Label lblPalette = new Label();
+            lblPalette.Text = "Palette mode:";
+            lblPalette.Left = left; lblPalette.Top = y + 3; lblPalette.Width = 150;
+
+            _paletteModeBox = new ComboBox();
+            _paletteModeBox.Left = inputLeft; _paletteModeBox.Top = y; _paletteModeBox.Width = 160;
+            _paletteModeBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _paletteModeBox.Items.Add("Global (stable)"); _paletteModeBox.Items.Add("Per-frame (more accurate)");
+            SelectPaletteMode(_settings.PaletteMode);
+
+            _ditherBox = new CheckBox();
+            _ditherBox.Text = (_settings.Language == "ru" ? "Дизеринг" : "Dithering");
+            _ditherBox.Left = inputLeft + 170; _ditherBox.Top = y + 1; _ditherBox.Width = 100;
+            _ditherBox.Checked = _settings.Dithering;
+            y += 30;
+
+            Label lblLang = new Label();
+            lblLang.Text = UiStrings.T(_settings.Language, "settings.language");
+            lblLang.Left = left; lblLang.Top = y + 3; lblLang.Width = 150;
+
+            _languageBox = new ComboBox();
+            _languageBox.Left = inputLeft; _languageBox.Top = y; _languageBox.Width = 120;
+            _languageBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _languageBox.Items.Add("English"); _languageBox.Items.Add("Русский");
+            _languageBox.SelectedIndex = string.Equals(_settings.Language, "ru", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+
+            Label lblPalHint = new Label();
+            lblPalHint.Text = UiStrings.T(_settings.Language, "settings.paletteHint");
+            lblPalHint.Left = inputLeft + 130; lblPalHint.Top = y + 3; lblPalHint.Width = 390; lblPalHint.Height = 18;
+            lblPalHint.ForeColor = Color.DimGray;
+            y += 34;
+
+            _encoderBox.SelectedIndexChanged += (s, e) => UpdateEncoderOptionState();
+
+            _showAdvancedBox = new CheckBox();
+            _showAdvancedBox.Text = "Advanced: tray icon";
+            _showAdvancedBox.Left = inputLeft; _showAdvancedBox.Top = y; _showAdvancedBox.Width = 180;
+            _showAdvancedBox.Checked = false;
+            _showAdvancedBox.CheckedChanged += (s, e) => {
+                _advancedPanel.Visible = _showAdvancedBox.Checked;
+                int needed = (_showAdvancedBox.Checked ? _advancedPanel.Bottom : _showAdvancedBox.Bottom) + 70;
+                this.AutoScrollMinSize = new Size(700, needed);
+                if (_showAdvancedBox.Checked && this.ClientSize.Height < needed + 10)
+                    this.ClientSize = new Size(this.ClientSize.Width, Math.Min(needed + 10, 760));
+            };
+            y += 28;
 
             _status = new Label();
-            _showAdvancedBox = new CheckBox();
-            _showAdvancedBox.Text = UiStrings.T(_settings.Language, "settings.showAdvanced");
-            _showAdvancedBox.Left = 150;
-            _showAdvancedBox.Top = 500;
-            _showAdvancedBox.Width = 180;
-            _showAdvancedBox.Checked = false;
-            _showAdvancedBox.CheckedChanged += (s, e) => ToggleAdvancedPanel(_showAdvancedBox.Checked);
+            _status.Left = left; _status.Top = y; _status.Width = 520; _status.Height = 20;
+            _status.ForeColor = Color.Firebrick;
 
-            _status.Left = 12;
-            _status.Top = 535;
-            _status.Width = 500;
-            _status.Height = 20;
-            _status.ForeColor = Color.DarkRed;
-            _status.Text = "";
+            int formBottom = y + 70;
+            ClientSize = new Size(740, Math.Max(560, formBottom + 70));
 
+            int btnTop = Math.Max(520, ClientSize.Height - 50);
             _btnSave = new Button();
             _btnSave.Text = UiStrings.T(_settings.Language, "settings.save");
-            _btnSave.Left = 340;
-            _btnSave.Top = 560;
+            _btnSave.Left = 500;
+            _btnSave.Top = btnTop;
             _btnSave.Width = 85;
             _btnSave.Height = 30;
             _btnSave.Click += (s, e) => SaveSettings();
 
             _btnCancel = new Button();
             _btnCancel.Text = UiStrings.T(_settings.Language, "settings.cancel");
-            _btnCancel.Left = 435;
-            _btnCancel.Top = 560;
+            _btnCancel.Left = 595;
+            _btnCancel.Top = btnTop;
             _btnCancel.Width = 85;
             _btnCancel.Height = 30;
             _btnCancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
 
+            _status.Top = btnTop - 24;
+            this.AutoScrollMinSize = new Size(700, btnTop + 50);
+
+            Controls.Add(lblHotkeys);
             Controls.Add(lblHotkey);
             Controls.Add(_hotkeyBox);
             Controls.Add(lblHotkeyHint);
+            Controls.Add(lblFrameHotkey);
+            Controls.Add(_frameHotkeyBox);
+            Controls.Add(lblFrameHotkeyHint);
+            Controls.Add(lblRec);
             Controls.Add(lblFps);
             Controls.Add(_fpsBox);
             Controls.Add(lblFpsHint);
@@ -350,6 +408,12 @@ namespace GifRec
             Controls.Add(_paletteModeBox);
             Controls.Add(_ditherBox);
             Controls.Add(_captureCursorBox);
+            Controls.Add(_clickEffectsBox);
+            Controls.Add(_showKeysBox);
+            Controls.Add(_keepFrameBox);
+            Controls.Add(lblMouse);
+            Controls.Add(lblOutSection);
+            Controls.Add(lblQuality);
             Controls.Add(lblLang);
             Controls.Add(_languageBox);
             Controls.Add(lblPalHint);
@@ -387,6 +451,64 @@ namespace GifRec
             this.MouseDown += (s, e) => { this.ActiveControl = null; };
 
             PositionOnCurrentMonitor();
+        }
+
+        private void OpenClickColorDialog()
+        {
+            using (Form f = new Form())
+            {
+                f.Text = "Click indicator colors";
+                f.FormBorderStyle = FormBorderStyle.FixedDialog;
+                f.StartPosition = FormStartPosition.CenterParent;
+                f.ClientSize = new Size(320, 170);
+                f.MaximizeBox = false;
+                f.MinimizeBox = false;
+
+                Label l1 = new Label(); l1.Text = "Left click:"; l1.Left = 12; l1.Top = 18; l1.Width = 90;
+                Label l2 = new Label(); l2.Text = "Right click:"; l2.Left = 12; l2.Top = 58; l2.Width = 90;
+                Label l3 = new Label(); l3.Text = "Middle click:"; l3.Left = 12; l3.Top = 98; l3.Width = 90;
+
+                Button b1 = new Button(); b1.Left = 110; b1.Top = 12; b1.Width = 120; b1.Height = 28;
+                Button b2 = new Button(); b2.Left = 110; b2.Top = 52; b2.Width = 120; b2.Height = 28;
+                Button b3 = new Button(); b3.Left = 110; b3.Top = 92; b3.Width = 120; b3.Height = 28;
+
+                Func<string, Color> parse = (v) => AppSettings.ParseColor(v, 0);
+                Action<Button, string> paintBtn = (btn, val) =>
+                {
+                    Color c = AppSettings.ParseColor(val, 0);
+                    btn.BackColor = c;
+                    btn.ForeColor = (c.R * 0.299 + c.G * 0.587 + c.B * 0.114) > 140 ? Color.Black : Color.White;
+                    btn.Text = c.R + "," + c.G + "," + c.B;
+                };
+
+                paintBtn(b1, _clickColorLeft);
+                paintBtn(b2, _clickColorRight);
+                paintBtn(b3, _clickColorMiddle);
+
+                Func<string, string> pick = (current) =>
+                {
+                    using (ColorDialog cd = new ColorDialog())
+                    {
+                        cd.Color = AppSettings.ParseColor(current, 0);
+                        cd.FullOpen = true;
+                        if (cd.ShowDialog(f) == DialogResult.OK)
+                        {
+                            Color c = cd.Color;
+                            return c.R + "," + c.G + "," + c.B;
+                        }
+                    }
+                    return current;
+                };
+
+                b1.Click += (s, e) => { _clickColorLeft = pick(_clickColorLeft); paintBtn(b1, _clickColorLeft); };
+                b2.Click += (s, e) => { _clickColorRight = pick(_clickColorRight); paintBtn(b2, _clickColorRight); };
+                b3.Click += (s, e) => { _clickColorMiddle = pick(_clickColorMiddle); paintBtn(b3, _clickColorMiddle); };
+
+                Button ok = new Button(); ok.Text = "OK"; ok.Left = 235; ok.Top = 182; ok.Width = 70; ok.DialogResult = DialogResult.OK;
+                f.Controls.AddRange(new Control[] { l1, l2, l3, b1, b2, b3, ok });
+                f.AcceptButton = ok;
+                f.ShowDialog(this);
+            }
         }
 
         private void PositionOnCurrentMonitor()
@@ -539,12 +661,31 @@ namespace GifRec
             _status.Text = "";
         }
 
+        private void FrameHotkeyBox_KeyDown(object sender, KeyEventArgs e)
+        {
+            e.SuppressKeyPress = true;
+
+            Keys key = e.KeyCode;
+            if (key == Keys.ControlKey || key == Keys.ShiftKey || key == Keys.Menu || key == Keys.LWin || key == Keys.RWin)
+                return;
+
+            uint mods = 0;
+            if (e.Control) mods |= 0x0002;
+            if (e.Shift) mods |= 0x0004;
+            if (e.Alt) mods |= 0x0001;
+
+            _frameHkModifiers = mods;
+            _frameHkKey = (uint)key;
+            _frameHotkeyBox.Text = AppSettings.HotkeyText(_frameHkModifiers, _frameHkKey);
+            _status.Text = "";
+        }
+
         private void BuildAdvancedPanel()
         {
             _advancedPanel = new Panel();
             _advancedPanel.Left = 10;
-            _advancedPanel.Top = 530;
-            _advancedPanel.Width = 500;
+            _advancedPanel.Top = _showAdvancedBox.Bottom + 6;
+            _advancedPanel.Width = 660;
             _advancedPanel.Height = 90;
             _advancedPanel.Visible = false;
             _advancedPanel.BorderStyle = BorderStyle.FixedSingle;
@@ -699,17 +840,17 @@ namespace GifRec
 
             if (show)
             {
-                _advancedPanel.Top = 530;
-                _status.Top = 640;
-                if (_btnSave != null) _btnSave.Top = 665;
-                if (_btnCancel != null) _btnCancel.Top = 665;
+                _advancedPanel.Top = 580;
+                _status.Top = 690;
+                if (_btnSave != null) _btnSave.Top = 715;
+                if (_btnCancel != null) _btnCancel.Top = 715;
                 this.ClientSize = new Size(540, 715);
             }
             else
             {
-                _status.Top = 535;
-                if (_btnSave != null) _btnSave.Top = 560;
-                if (_btnCancel != null) _btnCancel.Top = 560;
+                _status.Top = 585;
+                if (_btnSave != null) _btnSave.Top = 610;
+                if (_btnCancel != null) _btnCancel.Top = 610;
                 this.ClientSize = new Size(540, 610);
             }
         }
@@ -831,6 +972,7 @@ namespace GifRec
             string paletteMode = ReadPaletteMode();
             bool dithering = _ditherBox != null && _ditherBox.Checked;
             bool captureCursor = _captureCursorBox != null && _captureCursorBox.Checked;
+            bool showClickEffects = _clickEffectsBox != null && _clickEffectsBox.Checked;
 
             if (!ValidateTrayIconPath(trayIconPath, true))
             {
@@ -840,6 +982,8 @@ namespace GifRec
 
             _settings.HotkeyModifiers = _hkModifiers;
             _settings.HotkeyKey = _hkKey;
+            _settings.FrameHotkeyModifiers = _frameHkModifiers;
+            _settings.FrameHotkeyKey = _frameHkKey;
             _settings.Fps = fps;
             _settings.MaxDurationSeconds = maxDur;
             _settings.NotificationSound = sound;
@@ -851,6 +995,18 @@ namespace GifRec
             _settings.PaletteMode = paletteMode;
             _settings.Dithering = dithering;
             _settings.CaptureCursor = captureCursor;
+            _settings.ShowClickEffects = captureCursor && showClickEffects;
+            _settings.KeepFrameAfterRecording = _keepFrameBox.Checked;
+            _settings.ShowKeystrokes = _showKeysBox.Checked;
+            string kp = "TopLeft";
+            if (_keyPosBox.SelectedIndex == 1) kp = "TopRight";
+            else if (_keyPosBox.SelectedIndex == 2) kp = "BottomLeft";
+            else if (_keyPosBox.SelectedIndex == 3) kp = "BottomRight";
+            else if (_keyPosBox.SelectedIndex == 4) kp = "NearCursor";
+            _settings.KeystrokePosition = kp;
+            _settings.ClickColorLeft = _clickColorLeft;
+            _settings.ClickColorRight = _clickColorRight;
+            _settings.ClickColorMiddle = _clickColorMiddle;
             _settings.Language = (_languageBox != null && _languageBox.SelectedIndex == 1) ? "ru" : "en";
             _settings.Normalize();
             _settings.Save();

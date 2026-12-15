@@ -66,6 +66,7 @@ namespace GifRec
         private Recorder _recorder;
         private RecordingOverlay _recordingOverlay;
         private KeyboardHook _recordingHook;
+        private KeyboardHook _idleHook;
         private System.Windows.Forms.Timer _altPollTimer;
         private bool _altDragActive;
         private bool _altDragLeftWasDown;
@@ -77,6 +78,7 @@ namespace GifRec
         private ToolStripMenuItem _openFolderItem;
         private ToolStripMenuItem _quitItem;
         private bool _hotkeyRegistered;
+        private bool _settingsOpen;
         private Action _balloonClickAction;
 
         public TrayAppContext()
@@ -173,7 +175,11 @@ namespace GifRec
 
             using (SettingsForm form = new SettingsForm(_settings))
             {
-                form.ShowDialog();
+                _settingsOpen = true;
+                try { _startItem.Enabled = false; } catch { }
+                try { form.ShowDialog(); }
+                finally { _settingsOpen = false; try { _startItem.Enabled = (_recorder == null || !_recorder.IsRecording); } catch { } }
+
                 if (form.Saved)
                 {
                     RegisterRecordingHotkey(showError: true);
@@ -187,6 +193,7 @@ namespace GifRec
                     }
                     catch { }
                     try { UpdateDesktopShortcutIcon(GetMainAppIconPath()); } catch { }
+                    // try { if (_recordingOverlay != null) _recordingOverlay.SetShowClickEffects(_settings.ShowClickEffects && _settings.CaptureCursor); } catch { }
                 }
             }
         }
@@ -223,11 +230,18 @@ namespace GifRec
                 return;
             }
 
+            if (_recordingOverlay != null && !_recordingOverlay.IsDisposed)
+            {
+                StartRecordingFromCurrentFrame();
+                return;
+            }
+
             StartSelection();
         }
 
         private void StartSelection()
         {
+            if (_settingsOpen) return;
             if (_recorder != null && _recorder.IsRecording)
             {
                 // Already recording.
@@ -235,6 +249,11 @@ namespace GifRec
             }
             if (_overlay != null)
             {
+                return;
+            }
+            if (_recordingOverlay != null && !_recordingOverlay.IsDisposed)
+            {
+                StartRecordingFromCurrentFrame();
                 return;
             }
 
@@ -285,12 +304,98 @@ namespace GifRec
             _overlay.ShowOverlay();
         }
 
+        private void EnsureRecordingOverlay(Rectangle rect)
+        {
+            if (_recordingOverlay != null && !_recordingOverlay.IsDisposed)
+            {
+                try { _recordingOverlay.MoveTo(rect); } catch { }
+                try { _recordingOverlay.SetHotkeyText(_settings.HotkeyText()); } catch { }
+                return;
+            }
+
+            _recordingOverlay = new RecordingOverlay(rect, _settings.HotkeyText());
+            _recordingOverlay.RecordingAreaMoved += (newRect) =>
+            {
+                try { _lastFrameRect = newRect; } catch { }
+                try { if (_recorder != null) _recorder.UpdateBounds(newRect); } catch { }
+            };
+            _recordingOverlay.StopSaveRequested += () =>
+            {
+                try { if (_recorder != null && _recorder.IsRecording) StopRecordingAndSave(); else StartRecordingFromCurrentFrame(); } catch { }
+            };
+            _recordingOverlay.ToggleRequested += () =>
+            {
+                try { if (_recorder != null && _recorder.IsRecording) StopRecordingAndSave(); else StartRecordingFromCurrentFrame(); } catch { }
+            };
+            _recordingOverlay.DiscardRequested += () =>
+            {
+                try { if (_recorder != null && _recorder.IsRecording) StopRecordingAndDiscard(); } catch { }
+            };
+            _recordingOverlay.SettingsRequested += () =>
+            {
+                try
+                {
+                    if (_recorder != null && _recorder.IsRecording)
+                    {
+                        // Save current recording before opening settings
+                        StopRecordingAndSave();
+                    }
+                    OpenSettings();
+                }
+                catch { }
+            };
+            _recordingOverlay.RedrawRequested += () =>
+            {
+                try
+                {
+                    if (_recorder != null && _recorder.IsRecording) StopRecordingAndDiscard(keepFrame: false);
+                    else CloseRecordingOverlay();
+                    StartSelection();
+                }
+                catch { }
+            };
+            _recordingOverlay.CloseRequested += () =>
+            {
+                try
+                {
+                    if (_recorder != null && _recorder.IsRecording) StopRecordingAndDiscard(keepFrame: false);
+                    else CloseRecordingOverlay();
+                }
+                catch { }
+            };
+            try { _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey); } catch { }
+            _recordingOverlay.ShowOverlay();
+        }
+
+        private void StartRecordingFromCurrentFrame()
+        {
+            if (_settingsOpen) return;
+            try
+            {
+                if (_recorder != null && _recorder.IsRecording) return;
+                if (_overlay != null) return;
+                if (_recordingOverlay == null || _recordingOverlay.IsDisposed) { StartSelection(); return; }
+                // Use current recorder bounds if present? No recorder. Use overlay rect via border move events; easier store last rect.
+                // _lastFrameRect tracks current frame.
+                Rectangle rect = _lastFrameRect;
+                if (rect.Width < 2 || rect.Height < 2) { StartSelection(); return; }
+                BeginRecording(rect, _settings.Fps, null);
+            }
+            catch { }
+        }
+
+        private Rectangle _lastFrameRect = Rectangle.Empty;
+
         private void BeginRecording(Rectangle rect, int fps, SelectionOverlay previousSelectionOverlay)
         {
             try
             {
+                if (rect.Width < 2 || rect.Height < 2) return;
+                _lastFrameRect = rect;
                 _recorder = new Recorder(rect, fps, _settings.MaxDurationSeconds, _settings.CaptureScalePercent, _settings.GifColors,
-                    _settings.Encoder, _settings.PaletteMode, _settings.Dithering, _settings.CaptureCursor);
+                    _settings.Encoder, _settings.PaletteMode, _settings.Dithering, _settings.CaptureCursor, _settings.ShowClickEffects,
+                    _settings.GetClickColor(0), _settings.GetClickColor(1), _settings.GetClickColor(2),
+                    _settings.ShowKeystrokes, _settings.KeystrokePosition);
                 _recorder.RecordingStopped += (s, e) =>
                 {
                     // no-op; handled by stop call
@@ -316,14 +421,17 @@ namespace GifRec
                     }
                     catch { }
                 };
+
                 try
                 {
-                    _recordingOverlay = new RecordingOverlay(_recorder.Bounds);
-                    _recordingOverlay.RecordingAreaMoved += (newRect) =>
-                    {
-                        try { if (_recorder != null) _recorder.UpdateBounds(newRect); } catch { }
-                    };
-                    _recordingOverlay.ShowOverlay();
+                    EnsureRecordingOverlay(_recorder.Bounds);
+                    _recordingOverlay.MoveTo(_recorder.Bounds);
+                    _recordingOverlay.SetModeRecording();
+                    _recordingOverlay.SetHotkeyText(_settings.HotkeyText());
+                    _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey);
+                    // Click indicators: show in GIF only (live preview disabled to avoid overlay artifacts).
+                    // _recordingOverlay.SetClickEffectColors(_settings.GetClickColor(0), _settings.GetClickColor(1), _settings.GetClickColor(2));
+                    // _recordingOverlay.SetShowClickEffects(_settings.ShowClickEffects && _settings.CaptureCursor);
                 }
                 catch
                 {
@@ -334,7 +442,9 @@ namespace GifRec
                 try { if (previousSelectionOverlay != null) previousSelectionOverlay.Dispose(); } catch { }
 
                 _recorder.Start();
+                StopIdleHook();
                 StartRecordingHook();
+                PlayNotify();
 
                 _startItem.Enabled = false;
                 _stopItem.Enabled = true;
@@ -344,10 +454,11 @@ namespace GifRec
             {
                 try { if (previousSelectionOverlay != null) previousSelectionOverlay.Dispose(); } catch { }
                 StopRecordingHook();
-                CloseRecordingOverlay();
+                try { if (_recordingOverlay != null) _recordingOverlay.SetModeIdleEdit(); } catch { }
                 _recorder = null;
                 _startItem.Enabled = true;
                 _stopItem.Enabled = false;
+                RefreshUiText();
                 MessageBox.Show(string.Format(UiStrings.T(_settings.Language, "msg.startFailed"), ex.Message), "GifRec",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
@@ -396,7 +507,10 @@ namespace GifRec
                                         {
                                             if (_recorder != null && _recorder.IsRecording)
                                             {
-                                                StopRecordingAndSave();
+                                                if (key == Keys.Escape)
+                                                    StopRecordingAndDiscard();
+                                                else
+                                                    StopRecordingAndSave();
                                             }
                                         }
                                         catch { }
@@ -522,6 +636,60 @@ namespace GifRec
             catch { _recordingHook = null; }
         }
 
+        private void StartIdleHook()
+        {
+            try
+            {
+                StopIdleHook();
+                _idleHook = new KeyboardHook(
+                    (key) =>
+                    {
+                        if (key == Keys.Escape)
+                        {
+                            try
+                            {
+                                if (_syncContext != null)
+                                {
+                                    _syncContext.Post((state) =>
+                                    {
+                                        try
+                                        {
+                                            if (_recorder == null || !_recorder.IsRecording)
+                                            {
+                                                if (_recordingOverlay != null && !_recordingOverlay.IsDisposed)
+                                                {
+                                                    CloseRecordingOverlay();
+                                                    RefreshUiText();
+                                                }
+                                            }
+                                        }
+                                        catch { }
+                                    }, null);
+                                }
+                            }
+                            catch { }
+                        }
+                    },
+                    (altDown) => { },
+                    () => false);
+                _idleHook.Start();
+            }
+            catch { }
+        }
+
+        private void StopIdleHook()
+        {
+            try
+            {
+                if (_idleHook != null)
+                {
+                    _idleHook.Dispose();
+                    _idleHook = null;
+                }
+            }
+            catch { _idleHook = null; }
+        }
+
         private void StopRecordingAndSave()
         {
             if (_recorder == null || !_recorder.IsRecording)
@@ -531,11 +699,26 @@ namespace GifRec
 
             StopRecordingHook();
             Recorder rec = _recorder;
+            Rectangle finalRect = rec.Bounds;
+            _lastFrameRect = finalRect;
             _recorder = null;
-            CloseRecordingOverlay();
+            // Keep frame visible; switch to idle/edit (white) mode.
+            bool keepFrame = _settings.KeepFrameAfterRecording;
+            if (keepFrame)
+            {
+                try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) { _recordingOverlay.MoveTo(finalRect); _recordingOverlay.SetModeIdleEdit(); _recordingOverlay.SetHotkeyText(_settings.HotkeyText()); _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey); } } catch { }
+            }
+            else
+            {
+                try { CloseRecordingOverlay(); } catch { }
+            }
             _startItem.Enabled = true;
             _stopItem.Enabled = false;
             RefreshUiText();
+            if (keepFrame)
+            {
+                try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) StartIdleHook(); } catch { }
+            }
 
             try
             {
@@ -569,8 +752,41 @@ namespace GifRec
             }
         }
 
+        private void StopRecordingAndDiscard(bool keepFrame = true)
+        {
+            bool keepFrameEffective = keepFrame && _settings.KeepFrameAfterRecording;
+            if (_recorder == null || !_recorder.IsRecording)
+            {
+                if (!keepFrameEffective) CloseRecordingOverlay();
+                return;
+            }
+
+            StopRecordingHook();
+            Recorder rec = _recorder;
+            Rectangle finalRect = rec.Bounds;
+            _lastFrameRect = finalRect;
+            _recorder = null;
+            try { rec.Stop(); } catch { }
+            try { rec.Dispose(); } catch { }
+
+            if (keepFrameEffective)
+            {
+                try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) { _recordingOverlay.MoveTo(finalRect); _recordingOverlay.SetModeIdleEdit(); _recordingOverlay.SetHotkeyText(_settings.HotkeyText()); _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey); } } catch { }
+                try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) StartIdleHook(); } catch { }
+            }
+            else
+            {
+                CloseRecordingOverlay();
+            }
+
+            _startItem.Enabled = true;
+            _stopItem.Enabled = false;
+            RefreshUiText();
+        }
+
         private void CloseRecordingOverlay()
         {
+            try { StopIdleHook(); } catch { }
             try
             {
                 if (_recordingOverlay != null)
@@ -675,6 +891,7 @@ namespace GifRec
             catch { }
 
             StopRecordingHook();
+            StopIdleHook();
             CloseRecordingOverlay();
 
             try

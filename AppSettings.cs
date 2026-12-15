@@ -10,6 +10,8 @@ namespace GifRec
     {
         public uint HotkeyModifiers { get; set; } // MOD_CONTROL | MOD_SHIFT etc.
         public uint HotkeyKey { get; set; }       // Keys value
+        public uint FrameHotkeyModifiers { get; set; }
+        public uint FrameHotkeyKey { get; set; }
         public int Fps { get; set; }
         public int MaxDurationSeconds { get; set; }
         public string NotificationSound { get; set; }
@@ -21,6 +23,13 @@ namespace GifRec
         public string PaletteMode { get; set; }
         public bool Dithering { get; set; }
         public bool CaptureCursor { get; set; }
+        public bool ShowClickEffects { get; set; }
+        public bool KeepFrameAfterRecording { get; set; }
+        public bool ShowKeystrokes { get; set; }
+        public string KeystrokePosition { get; set; } // TopLeft, TopRight, BottomLeft, BottomRight
+        public string ClickColorLeft { get; set; }
+        public string ClickColorRight { get; set; }
+        public string ClickColorMiddle { get; set; }
         public string Language { get; set; } // en | ru
 
         public AppSettings()
@@ -28,8 +37,10 @@ namespace GifRec
             // Defaults
             HotkeyModifiers = 0x0002 | 0x0004; // Ctrl + Shift
             HotkeyKey = (uint)Keys.R;
+            FrameHotkeyModifiers = 0;
+            FrameHotkeyKey = (uint)Keys.Space;
             Fps = 30;
-            MaxDurationSeconds = 10;
+            MaxDurationSeconds = 30;
             NotificationSound = "SoftPop";
             OutputFolder = "";
             TrayIconPath = "";
@@ -39,6 +50,13 @@ namespace GifRec
             PaletteMode = "Global";
             Dithering = false;
             CaptureCursor = true;
+            ShowClickEffects = false;
+            KeepFrameAfterRecording = true;
+            ShowKeystrokes = false;
+            KeystrokePosition = "TopLeft";
+            ClickColorLeft = "0,255,70";
+            ClickColorRight = "40,140,255";
+            ClickColorMiddle = "255,220,80";
             Language = DefaultLanguage();
         }
 
@@ -64,6 +82,11 @@ namespace GifRec
 
         public static string SettingsPath()
         {
+            return Path.Combine(AppDir(), "settings.ini");
+        }
+
+        private static string LegacySettingsPath()
+        {
             return Path.Combine(AppDir(), "settings.cfg");
         }
 
@@ -73,7 +96,16 @@ namespace GifRec
             try
             {
                 string path = SettingsPath();
-                if (!File.Exists(path)) return s;
+                if (!File.Exists(path))
+                {
+                    string legacy = LegacySettingsPath();
+                    if (File.Exists(legacy)) path = legacy;
+                    else
+                    {
+                        try { File.WriteAllText(SettingsPath(), ""); } catch { }
+                        return s;
+                    }
+                }
 
                 foreach (string raw in File.ReadAllLines(path))
                 {
@@ -88,6 +120,10 @@ namespace GifRec
                         s.HotkeyModifiers = ParseUInt(val, s.HotkeyModifiers);
                     else if (string.Equals(key, "HotkeyKey", StringComparison.OrdinalIgnoreCase))
                         s.HotkeyKey = ParseUInt(val, s.HotkeyKey);
+                    else if (string.Equals(key, "FrameHotkeyModifiers", StringComparison.OrdinalIgnoreCase))
+                        s.FrameHotkeyModifiers = ParseUInt(val, s.FrameHotkeyModifiers);
+                    else if (string.Equals(key, "FrameHotkeyKey", StringComparison.OrdinalIgnoreCase))
+                        s.FrameHotkeyKey = ParseUInt(val, s.FrameHotkeyKey);
                     else if (string.Equals(key, "Fps", StringComparison.OrdinalIgnoreCase))
                         s.Fps = ParseInt(val, s.Fps);
                     else if (string.Equals(key, "MaxDurationSeconds", StringComparison.OrdinalIgnoreCase))
@@ -116,6 +152,20 @@ namespace GifRec
                         s.Dithering = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                     else if (string.Equals(key, "CaptureCursor", StringComparison.OrdinalIgnoreCase))
                         s.CaptureCursor = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (string.Equals(key, "ShowClickEffects", StringComparison.OrdinalIgnoreCase))
+                        s.ShowClickEffects = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (string.Equals(key, "KeepFrameAfterRecording", StringComparison.OrdinalIgnoreCase))
+                        s.KeepFrameAfterRecording = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (string.Equals(key, "ShowKeystrokes", StringComparison.OrdinalIgnoreCase))
+                        s.ShowKeystrokes = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (string.Equals(key, "KeystrokePosition", StringComparison.OrdinalIgnoreCase))
+                        s.KeystrokePosition = string.IsNullOrEmpty(val) ? "TopLeft" : val;
+                    else if (string.Equals(key, "ClickColorLeft", StringComparison.OrdinalIgnoreCase))
+                        s.ClickColorLeft = string.IsNullOrEmpty(val) ? s.ClickColorLeft : val;
+                    else if (string.Equals(key, "ClickColorRight", StringComparison.OrdinalIgnoreCase))
+                        s.ClickColorRight = string.IsNullOrEmpty(val) ? s.ClickColorRight : val;
+                    else if (string.Equals(key, "ClickColorMiddle", StringComparison.OrdinalIgnoreCase))
+                        s.ClickColorMiddle = string.IsNullOrEmpty(val) ? s.ClickColorMiddle : val;
                     else if (string.Equals(key, "Language", StringComparison.OrdinalIgnoreCase))
                         s.Language = val;
                 }
@@ -126,6 +176,36 @@ namespace GifRec
             return s;
         }
 
+        public System.Drawing.Color GetClickColor(int button)
+        {
+            string v = ClickColorLeft;
+            if (button == 1) v = ClickColorRight;
+            else if (button == 2) v = ClickColorMiddle;
+            return ParseColor(v, button);
+        }
+
+        public static System.Drawing.Color ParseColor(string value, int button)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(value))
+                {
+                    string[] parts = value.Split(',');
+                    if (parts.Length == 3)
+                    {
+                        int r = Math.Max(0, Math.Min(255, int.Parse(parts[0].Trim())));
+                        int g = Math.Max(0, Math.Min(255, int.Parse(parts[1].Trim())));
+                        int b = Math.Max(0, Math.Min(255, int.Parse(parts[2].Trim())));
+                        return System.Drawing.Color.FromArgb(r, g, b);
+                    }
+                }
+            }
+            catch { }
+            if (button == 1) return System.Drawing.Color.FromArgb(40, 140, 255);
+            if (button == 2) return System.Drawing.Color.FromArgb(255, 220, 80);
+            return System.Drawing.Color.FromArgb(0, 255, 70);
+        }
+
         public void Save()
         {
             try
@@ -134,6 +214,8 @@ namespace GifRec
                 sb.AppendLine("# GifRec settings");
                 sb.AppendLine("HotkeyModifiers=" + HotkeyModifiers);
                 sb.AppendLine("HotkeyKey=" + HotkeyKey);
+                sb.AppendLine("FrameHotkeyModifiers=" + FrameHotkeyModifiers);
+                sb.AppendLine("FrameHotkeyKey=" + FrameHotkeyKey);
                 sb.AppendLine("Fps=" + Fps);
                 sb.AppendLine("MaxDurationSeconds=" + MaxDurationSeconds);
                 sb.AppendLine("NotificationSound=" + (NotificationSound ?? "SoftPop"));
@@ -145,6 +227,13 @@ namespace GifRec
                 sb.AppendLine("PaletteMode=" + (PaletteMode ?? "Global"));
                 sb.AppendLine("Dithering=" + (Dithering ? "1" : "0"));
                 sb.AppendLine("CaptureCursor=" + (CaptureCursor ? "1" : "0"));
+                sb.AppendLine("ShowClickEffects=" + (ShowClickEffects ? "1" : "0"));
+                sb.AppendLine("KeepFrameAfterRecording=" + (KeepFrameAfterRecording ? "1" : "0"));
+                sb.AppendLine("ShowKeystrokes=" + (ShowKeystrokes ? "1" : "0"));
+                sb.AppendLine("KeystrokePosition=" + (KeystrokePosition ?? "TopLeft"));
+                sb.AppendLine("ClickColorLeft=" + (ClickColorLeft ?? "0,255,70"));
+                sb.AppendLine("ClickColorRight=" + (ClickColorRight ?? "40,140,255"));
+                sb.AppendLine("ClickColorMiddle=" + (ClickColorMiddle ?? "255,220,80"));
                 sb.AppendLine("Language=" + (Language ?? "en"));
                 File.WriteAllText(SettingsPath(), sb.ToString());
             }
@@ -158,6 +247,7 @@ namespace GifRec
             if (MaxDurationSeconds < 1) MaxDurationSeconds = 1;
             if (MaxDurationSeconds > 600) MaxDurationSeconds = 600; // 10 min cap
             if (HotkeyKey == 0) HotkeyKey = (uint)Keys.R;
+            if (FrameHotkeyKey == 0) FrameHotkeyKey = (uint)Keys.Space;
             // Ensure at least one modifier
             if (HotkeyModifiers == 0) HotkeyModifiers = 0x0002 | 0x0004;
             if (string.IsNullOrEmpty(NotificationSound)) NotificationSound = "SoftPop";

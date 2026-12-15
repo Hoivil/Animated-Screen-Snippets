@@ -29,10 +29,34 @@ namespace GifRec
         private readonly string _paletteMode; // Global | PerFrame
         private readonly bool _dithering;
         private readonly bool _captureCursor;
+        private readonly bool _showClickEffects;
+        private readonly Color _clickColorLeft;
+        private readonly Color _clickColorRight;
+        private readonly Color _clickColorMiddle;
+        private readonly bool _showKeystrokes;
+        private readonly string _keystrokePosition;
+        private string _keysDisplay = "";
+        private long _keysPressMs;
+        private long _keysReleaseMs = -1;
+        private bool _keysVisible;
         private int _capturing; // 0/1 guard to prevent overlap
         private int _limitFired;
         private bool _recording;
         private bool _disposed;
+
+        private bool _prevLeftDown;
+        private bool _prevRightDown;
+        private bool _prevMiddleDown;
+        private readonly List<ClickFx> _clickEffects = new List<ClickFx>();
+        private readonly object _clickLock = new object();
+
+        private sealed class ClickFx
+        {
+            public int Button; // 0=left,1=right,2=middle
+            public int X;
+            public int Y;
+            public long StartMs;
+        }
 
         // Global palette built from first frame (keeps memory low by encoding frames immediately)
         private readonly object _paletteLock = new object();
@@ -81,6 +105,21 @@ namespace GifRec
         }
 
         public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, int gifColors, string encoder, string paletteMode, bool dithering, bool captureCursor)
+            : this(bounds, fps, maxDurationSeconds, scalePercent, gifColors, encoder, paletteMode, dithering, captureCursor, false, Color.FromArgb(0, 255, 70), Color.FromArgb(40, 140, 255), Color.FromArgb(255, 220, 80))
+        {
+        }
+
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, int gifColors, string encoder, string paletteMode, bool dithering, bool captureCursor, bool showClickEffects)
+            : this(bounds, fps, maxDurationSeconds, scalePercent, gifColors, encoder, paletteMode, dithering, captureCursor, showClickEffects, Color.FromArgb(0, 255, 70), Color.FromArgb(40, 140, 255), Color.FromArgb(255, 220, 80), false, "TopLeft")
+        {
+        }
+
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, int gifColors, string encoder, string paletteMode, bool dithering, bool captureCursor, bool showClickEffects, Color clickColorLeft, Color clickColorRight, Color clickColorMiddle)
+            : this(bounds, fps, maxDurationSeconds, scalePercent, gifColors, encoder, paletteMode, dithering, captureCursor, showClickEffects, clickColorLeft, clickColorRight, clickColorMiddle, false, "TopLeft")
+        {
+        }
+
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, int gifColors, string encoder, string paletteMode, bool dithering, bool captureCursor, bool showClickEffects, Color clickColorLeft, Color clickColorRight, Color clickColorMiddle, bool showKeystrokes, string keystrokePosition)
         {
             int w = Math.Max(2, bounds.Width);
             int h = Math.Max(2, bounds.Height);
@@ -103,6 +142,12 @@ namespace GifRec
             _paletteMode = string.Equals(paletteMode, "PerFrame", StringComparison.OrdinalIgnoreCase) ? "PerFrame" : "Global";
             _dithering = dithering;
             _captureCursor = captureCursor;
+            _showClickEffects = showClickEffects && captureCursor;
+            _clickColorLeft = clickColorLeft;
+            _clickColorRight = clickColorRight;
+            _clickColorMiddle = clickColorMiddle;
+            _showKeystrokes = showKeystrokes;
+            _keystrokePosition = string.IsNullOrEmpty(keystrokePosition) ? "TopLeft" : keystrokePosition;
 
             _encodedFrames = new List<byte[]>();
             _bitmapFrames = new List<Bitmap>();
@@ -173,6 +218,14 @@ namespace GifRec
                     if (_captureCursor)
                     {
                         try { DrawCursor(g, b); } catch { }
+                    }
+                    if (_showClickEffects)
+                    {
+                        try { UpdateAndDrawClickEffects(g, b, ms); } catch { }
+                    }
+                    if (_showKeystrokes)
+                    {
+                        try { UpdateAndDrawKeystrokes(g, bmp.Size, b, ms); } catch { }
                     }
                 }
 
@@ -563,6 +616,304 @@ namespace GifRec
             catch { }
         }
 
+        private void UpdateAndDrawClickEffects(Graphics g, Rectangle captureBounds, long nowMs)
+        {
+            var oldSmooth = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            bool left = (GetAsyncKeyState(0x01) & 0x8000) != 0;
+            bool right = (GetAsyncKeyState(0x02) & 0x8000) != 0;
+            bool middle = (GetAsyncKeyState(0x04) & 0x8000) != 0;
+
+            POINT pt;
+            if (!GetCursorPos(out pt))
+            {
+                pt = new POINT { X = captureBounds.Left, Y = captureBounds.Top };
+            }
+
+            int lx = pt.X - captureBounds.Left;
+            int ly = pt.Y - captureBounds.Top;
+
+            lock (_clickLock)
+            {
+                if (left && !_prevLeftDown) _clickEffects.Add(new ClickFx { Button = 0, X = lx, Y = ly, StartMs = nowMs });
+                if (right && !_prevRightDown) _clickEffects.Add(new ClickFx { Button = 1, X = lx, Y = ly, StartMs = nowMs });
+                if (middle && !_prevMiddleDown) _clickEffects.Add(new ClickFx { Button = 2, X = lx, Y = ly, StartMs = nowMs });
+                _prevLeftDown = left; _prevRightDown = right; _prevMiddleDown = middle;
+
+                for (int i = _clickEffects.Count - 1; i >= 0; i--)
+                {
+                    if (nowMs - _clickEffects[i].StartMs > 900) _clickEffects.RemoveAt(i);
+                }
+
+                for (int i = 0; i < _clickEffects.Count; i++)
+                {
+                    DrawClickFx(g, _clickEffects[i], nowMs);
+                }
+            }
+            g.SmoothingMode = oldSmooth;
+        }
+
+        private Color GetClickColor(int button)
+        {
+            if (button == 0) return _clickColorLeft;
+            if (button == 1) return _clickColorRight;
+            return _clickColorMiddle;
+        }
+
+        private void DrawClickFx(Graphics g, ClickFx fx, long nowMs)
+        {
+            Color baseColor = GetClickColor(fx.Button);
+            float ageMs = nowMs - fx.StartMs;
+            if (ageMs < 0) ageMs = 0;
+            float t = ageMs / 650f;
+            if (t > 1f) t = 1f;
+            float ease = 1f - (float)Math.Pow(1f - t, 3);
+
+            float alpha = 220f * (1f - t);
+            if (alpha < 0) alpha = 0;
+            float radius = 8f + 28f * ease;
+            float stroke = 2.5f - 1.2f * t;
+            if (stroke < 1f) stroke = 1f;
+            int a = (int)alpha;
+            if (a > 255) a = 255;
+            using (Pen p = new Pen(Color.FromArgb(a, baseColor), stroke))
+            {
+                g.DrawEllipse(p, fx.X - radius, fx.Y - radius, radius * 2f, radius * 2f);
+            }
+
+            int fillA = (int)(50f * (1f - t));
+            if (fillA > 0)
+            {
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(fillA, baseColor)))
+                {
+                    float r2 = radius * 0.55f;
+                    g.FillEllipse(b, fx.X - r2, fx.Y - r2, r2 * 2f, r2 * 2f);
+                }
+            }
+
+            float t2 = (ageMs - 70f) / 650f;
+            if (t2 > 0f)
+            {
+                if (t2 > 1f) t2 = 1f;
+                float ease2 = 1f - (float)Math.Pow(1f - t2, 3);
+                float radius2 = 6f + 22f * ease2;
+                int a2 = (int)(140f * (1f - t2));
+                if (a2 > 0)
+                {
+                    using (Pen p2 = new Pen(Color.FromArgb(a2, baseColor), 1.5f))
+                    {
+                        g.DrawEllipse(p2, fx.X - radius2, fx.Y - radius2, radius2 * 2f, radius2 * 2f);
+                    }
+                }
+            }
+
+            int dotA = (int)(200f * (1f - t));
+            if (dotA > 0)
+            {
+                using (SolidBrush db = new SolidBrush(Color.FromArgb(dotA, Color.White)))
+                {
+                    g.FillEllipse(db, fx.X - 2f, fx.Y - 2f, 4f, 4f);
+                }
+            }
+        }
+
+        private void UpdateAndDrawKeystrokes(Graphics g, Size frameSize, Rectangle captureBounds, long nowMs)
+        {
+            string combo = GetPressedKeysText();
+            if (!string.IsNullOrEmpty(combo))
+            {
+                if (!_keysVisible || combo != _keysDisplay)
+                {
+                    _keysDisplay = combo;
+                    _keysPressMs = nowMs;
+                    _keysReleaseMs = -1;
+                    _keysVisible = true;
+                }
+            }
+            else
+            {
+                if (_keysVisible && _keysReleaseMs < 0)
+                {
+                    _keysReleaseMs = nowMs; // start release fade
+                }
+            }
+
+            if (!_keysVisible || string.IsNullOrEmpty(_keysDisplay)) return;
+
+            float alphaMul = 1f;
+            float scalePop = 1f;
+            if (_keysReleaseMs >= 0)
+            {
+                float t = (nowMs - _keysReleaseMs) / 180f;
+                if (t >= 1f) { _keysVisible = false; _keysReleaseMs = -1; _keysDisplay = ""; return; }
+                alphaMul = 1f - t;
+                scalePop = 1f + 0.03f * (1f - t);
+            }
+            else
+            {
+                float t = (nowMs - _keysPressMs) / 140f;
+                if (t < 0f) t = 0f;
+                if (t < 1f) scalePop = 1.08f - 0.08f * t;
+            }
+
+            // scale for small frames
+            float baseScale = 1f;
+            int minDim = Math.Min(frameSize.Width, frameSize.Height);
+            if (minDim < 220) baseScale = Math.Max(0.65f, minDim / 220f);
+
+            float fontSize = 11f * baseScale;
+            using (Font font = new Font("Segoe UI", fontSize, FontStyle.Bold))
+            {
+                SizeF textSize = g.MeasureString(_keysDisplay, font);
+                float padX = 10f * baseScale;
+                float padY = 6f * baseScale;
+                float boxW = textSize.Width + padX * 2f;
+                float boxH = textSize.Height + padY * 2f;
+
+                float margin = 10f * baseScale;
+                float x = margin;
+                float y = margin;
+                string pos = (_keystrokePosition ?? "TopLeft").ToLowerInvariant();
+                if (pos.Contains("nearcursor"))
+                {
+                    POINT cp;
+                    if (GetCursorPos(out cp))
+                    {
+                        float cxp = cp.X - captureBounds.Left;
+                        float cyp = cp.Y - captureBounds.Top;
+                        x = cxp + 16f * baseScale;
+                        y = cyp + 20f * baseScale;
+                        if (x + boxW > frameSize.Width - margin) x = cxp - boxW - 12f * baseScale;
+                        if (y + boxH > frameSize.Height - margin) y = cyp - boxH - 12f * baseScale;
+                    }
+                }
+                else
+                {
+                    if (pos.Contains("right")) x = frameSize.Width - boxW - margin;
+                    if (pos.Contains("bottom")) y = frameSize.Height - boxH - margin;
+                }
+                if (x < margin) x = margin;
+                if (y < margin) y = margin;
+
+                // subtle press pop
+                if (scalePop != 1f)
+                {
+                    float cx = x + boxW / 2f;
+                    float cy = y + boxH / 2f;
+                    boxW *= scalePop;
+                    boxH *= scalePop;
+                    x = cx - boxW / 2f;
+                    y = cy - boxH / 2f;
+                }
+
+                int bgA = (int)(170 * alphaMul);
+                int borderA = (int)(220 * alphaMul);
+                int textA = (int)(240 * alphaMul);
+                RectangleF rect = new RectangleF(x, y, boxW, boxH);
+                int radius = (int)(8 * baseScale);
+                using (System.Drawing.Drawing2D.GraphicsPath path = RoundedRectPath(rect, radius))
+                using (SolidBrush bg = new SolidBrush(Color.FromArgb(bgA, 20, 20, 20)))
+                using (Pen border = new Pen(Color.FromArgb(borderA, 255, 255, 255), 1f))
+                using (SolidBrush fg = new SolidBrush(Color.FromArgb(textA, 255, 255, 255)))
+                {
+                    g.FillPath(bg, path);
+                    g.DrawPath(border, path);
+                    g.DrawString(_keysDisplay, font, fg, rect, new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
+                }
+            }
+        }
+
+        private static System.Drawing.Drawing2D.GraphicsPath RoundedRectPath(RectangleF r, int radius)
+        {
+            System.Drawing.Drawing2D.GraphicsPath path = new System.Drawing.Drawing2D.GraphicsPath();
+            float d = radius * 2f;
+            if (d > r.Width) d = r.Width;
+            if (d > r.Height) d = r.Height;
+            RectangleF arc = new RectangleF(r.X, r.Y, d, d);
+            path.AddArc(arc, 180, 90);
+            arc.X = r.Right - d;
+            path.AddArc(arc, 270, 90);
+            arc.Y = r.Bottom - d;
+            path.AddArc(arc, 0, 90);
+            arc.X = r.Left;
+            path.AddArc(arc, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        private static string GetPressedKeysText()
+        {
+            bool ctrl = (GetAsyncKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+            bool shift = (GetAsyncKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+            bool alt = (GetAsyncKeyState(0x12) & 0x8000) != 0; // VK_MENU
+            bool win = (GetAsyncKeyState(0x5B) & 0x8000) != 0 || (GetAsyncKeyState(0x5C) & 0x8000) != 0;
+
+            System.Collections.Generic.List<string> parts = new System.Collections.Generic.List<string>();
+            if (ctrl) parts.Add("Ctrl");
+            if (shift) parts.Add("Shift");
+            if (alt) parts.Add("Alt");
+            if (win) parts.Add("Win");
+
+            System.Collections.Generic.List<string> keys = new System.Collections.Generic.List<string>();
+            int maxKeys = 4;
+
+            for (int k = 0x41; k <= 0x5A && keys.Count < maxKeys; k++) // A-Z
+            {
+                if ((GetAsyncKeyState(k) & 0x8000) != 0) keys.Add(((char)k).ToString());
+            }
+            for (int k = 0x30; k <= 0x39 && keys.Count < maxKeys; k++) // 0-9
+            {
+                if ((GetAsyncKeyState(k) & 0x8000) != 0) keys.Add(((char)k).ToString());
+            }
+            for (int k = 0x70; k <= 0x87 && keys.Count < maxKeys; k++) // F1-F24
+            {
+                if ((GetAsyncKeyState(k) & 0x8000) != 0) keys.Add("F" + (k - 0x70 + 1).ToString());
+            }
+
+            System.Collections.Generic.KeyValuePair<int, string>[] specials = new System.Collections.Generic.KeyValuePair<int, string>[]
+            {
+                new System.Collections.Generic.KeyValuePair<int,string>(0x0D, "Enter"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x1B, "Esc"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x09, "Tab"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x20, "Space"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x08, "Backspace"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x2E, "Del"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x2D, "Ins"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x24, "Home"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x23, "End"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x21, "PgUp"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x22, "PgDn"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x25, "Left"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x26, "Up"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x27, "Right"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0x28, "Down"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0xBD, "-"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0xBB, "="),
+                new System.Collections.Generic.KeyValuePair<int,string>(0xDB, "["),
+                new System.Collections.Generic.KeyValuePair<int,string>(0xDD, "]"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0xDC, "\\"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0xBA, ";"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0xDE, "'"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0xBC, ","),
+                new System.Collections.Generic.KeyValuePair<int,string>(0xBE, "."),
+                new System.Collections.Generic.KeyValuePair<int,string>(0xBF, "/"),
+                new System.Collections.Generic.KeyValuePair<int,string>(0xC0, "`"),
+            };
+            for (int i = 0; i < specials.Length && keys.Count < maxKeys; i++)
+            {
+                if ((GetAsyncKeyState(specials[i].Key) & 0x8000) != 0) keys.Add(specials[i].Value);
+            }
+
+            if (keys.Count == 0)
+            {
+                // only modifiers pressed -> don't show
+                return "";
+            }
+
+            for (int i = 0; i < keys.Count; i++) parts.Add(keys[i]);
+            return string.Join(" + ", parts.ToArray());
+        }
+
         private static void DrawCursor(Graphics g, Rectangle captureBounds)
         {
             CURSORINFO ci = new CURSORINFO();
@@ -628,7 +979,13 @@ namespace GifRec
         }
 
         [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int vKey);
+
+        [DllImport("user32.dll")]
         private static extern bool GetCursorInfo(out CURSORINFO pci);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out POINT lpPoint);
 
         [DllImport("user32.dll")]
         private static extern IntPtr CopyIcon(IntPtr hIcon);

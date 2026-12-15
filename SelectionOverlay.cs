@@ -239,6 +239,9 @@ namespace GifRec
                 string current = (s != null)
                     ? string.Format(UiStrings.T(lang, "overlay.hintCurrent"), s.Fps, s.CaptureScalePercent, s.Encoder, dither, palette)
                     : "";
+                string maxTimeLine = (s != null)
+                    ? string.Format(UiStrings.T(lang, "overlay.hintMaxTime"), s.MaxDurationSeconds)
+                    : "";
                 string folderLine = string.Format(UiStrings.T(lang, "overlay.hintFolderCurrent"), folder);
 
                 using (Font f = new Font("Segoe UI", 14, FontStyle.Bold))
@@ -258,7 +261,7 @@ namespace GifRec
                         Rectangle sb = screens[i].Bounds;
                         Rectangle local = new Rectangle(sb.X - vs.X, sb.Y - vs.Y, sb.Width, sb.Height);
 
-                        string[] lines = new string[] { hintAlt, hintMouse, hintFolder, folderLine, current };
+                        string[] lines = new string[] { hintAlt, hintMouse, hintFolder, folderLine, current, maxTimeLine };
                         SizeF szMain = g.MeasureString(hint, f);
                         float maxW = szMain.Width;
                         for (int li = 0; li < lines.Length; li++)
@@ -308,9 +311,9 @@ namespace GifRec
                 float wy = r.Y - wSize.Height - 4;
                 if (wy < bounds.Top + 2)
                 {
-                    // flip below top edge (inside selection)
-                    wy = r.Y + 4;
-                    if (wy + wSize.Height > bounds.Bottom - 2) wy = bounds.Top + 2;
+                    // Keep it above when possible; don't mash into tiny frame.
+                    float above = bounds.Top + 2;
+                    wy = above;
                 }
                 g.FillRectangle(bg, wx - 3, wy - 1, wSize.Width + 6, wSize.Height + 2);
                 g.DrawString(wText, f, fg, wx, wy);
@@ -321,17 +324,17 @@ namespace GifRec
                 float hy = r.Y + (r.Height + hSize.Width) / 2f; // centered
                 if (hx < bounds.Left + 2)
                 {
-                    // flip to right side (outside)
-                    hx = r.X + r.Width + 4;
+                    // flip to right side (outside) instead of squeezing inside frame
+                    float right = r.X + r.Width + 4;
+                    if (right + hSize.Height <= bounds.Right - 2) hx = right;
+                    else hx = bounds.Left + 2;
                 }
-                if (hx + hSize.Height > bounds.Right - 2)
+                // clamp vertical position only when there's room
+                if (hSize.Width <= bounds.Height - 4)
                 {
-                    // fallback inside-left
-                    hx = r.X + 4;
+                    if (hy - hSize.Width < bounds.Top + 2) hy = bounds.Top + 2 + hSize.Width;
+                    if (hy > bounds.Bottom - 2) hy = bounds.Bottom - 2;
                 }
-                // clamp vertical position
-                if (hy - hSize.Width < bounds.Top + 2) hy = bounds.Top + 2 + hSize.Width;
-                if (hy > bounds.Bottom - 2) hy = bounds.Bottom - 2;
 
                 GraphicsState state = g.Save();
                 try

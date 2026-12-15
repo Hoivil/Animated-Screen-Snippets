@@ -16,6 +16,9 @@ namespace GifMaker
         public string TrayIconPath { get; set; }
         public int CaptureScalePercent { get; set; }
         public int GifColors { get; set; }
+        public string Encoder { get; set; }
+        public string PaletteMode { get; set; }
+        public bool Dithering { get; set; }
 
         public AppSettings()
         {
@@ -29,6 +32,9 @@ namespace GifMaker
             TrayIconPath = "";
             CaptureScalePercent = 100;
             GifColors = 256;
+            Encoder = "Custom";
+            PaletteMode = "Global";
+            Dithering = false;
         }
 
         public static string SettingsPath()
@@ -77,6 +83,12 @@ namespace GifMaker
                         if (string.Equals(val, "Reduced", StringComparison.OrdinalIgnoreCase)) s.GifColors = 64;
                         else s.GifColors = 256;
                     }
+                    else if (string.Equals(key, "Encoder", StringComparison.OrdinalIgnoreCase))
+                        s.Encoder = val;
+                    else if (string.Equals(key, "PaletteMode", StringComparison.OrdinalIgnoreCase))
+                        s.PaletteMode = val;
+                    else if (string.Equals(key, "Dithering", StringComparison.OrdinalIgnoreCase))
+                        s.Dithering = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                 }
             }
             catch { }
@@ -100,6 +112,9 @@ namespace GifMaker
                 sb.AppendLine("TrayIconPath=" + (TrayIconPath ?? ""));
                 sb.AppendLine("CaptureScalePercent=" + CaptureScalePercent);
                 sb.AppendLine("GifColors=" + GifColors);
+                sb.AppendLine("Encoder=" + (Encoder ?? "Custom"));
+                sb.AppendLine("PaletteMode=" + (PaletteMode ?? "Global"));
+                sb.AppendLine("Dithering=" + (Dithering ? "1" : "0"));
                 File.WriteAllText(SettingsPath(), sb.ToString());
             }
             catch { }
@@ -121,6 +136,10 @@ namespace GifMaker
                 CaptureScalePercent = 100;
             if (GifColors != 256 && GifColors != 128 && GifColors != 64 && GifColors != 32 && GifColors != 16)
                 GifColors = 256;
+            if (string.IsNullOrEmpty(Encoder)) Encoder = "Custom";
+            if (Encoder != "Custom" && Encoder != "GDI") Encoder = "Custom";
+            if (string.IsNullOrEmpty(PaletteMode)) PaletteMode = "Global";
+            if (PaletteMode != "Global" && PaletteMode != "PerFrame") PaletteMode = "Global";
         }
 
         public string ResolveOutputFolder()

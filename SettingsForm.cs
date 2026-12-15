@@ -17,6 +17,9 @@ namespace GifMaker
         private ComboBox _soundBox;
         private ComboBox _scaleBox;
         private ComboBox _colorBox;
+        private ComboBox _encoderBox;
+        private ComboBox _paletteModeBox;
+        private CheckBox _ditherBox;
         private TextBox _outputBox;
         private TextBox _trayIconBox;
         private Panel _advancedPanel;
@@ -38,7 +41,7 @@ namespace GifMaker
             MinimizeBox = false;
             ShowInTaskbar = false;
             TopMost = true;
-            ClientSize = new Size(520, 430);
+            ClientSize = new Size(520, 500);
 
             Label lblHotkey = new Label();
             lblHotkey.Text = "Record hotkey:";
@@ -151,15 +154,70 @@ namespace GifMaker
             _colorBox.Items.Add("16");
             SelectGifColors(_settings.GifColors);
 
+            Label lblEncoder = new Label();
+            lblEncoder.Text = "GIF encoder:";
+            lblEncoder.Left = 12;
+            lblEncoder.Top = 240;
+            lblEncoder.Width = 130;
+
+            _encoderBox = new ComboBox();
+            _encoderBox.Left = 150;
+            _encoderBox.Top = 237;
+            _encoderBox.Width = 180;
+            _encoderBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _encoderBox.Items.Add("Custom (default)");
+            _encoderBox.Items.Add("GDI+ (built-in)");
+            SelectEncoder(_settings.Encoder);
+
+            Label lblEncHint = new Label();
+            lblEncHint.Text = "GDI+ is simpler but no color/palette control.";
+            lblEncHint.Left = 340;
+            lblEncHint.Top = 240;
+            lblEncHint.Width = 170;
+            lblEncHint.Height = 20;
+            lblEncHint.ForeColor = Color.DimGray;
+
+            Label lblPalette = new Label();
+            lblPalette.Text = "Palette mode:";
+            lblPalette.Left = 12;
+            lblPalette.Top = 272;
+            lblPalette.Width = 130;
+
+            _paletteModeBox = new ComboBox();
+            _paletteModeBox.Left = 150;
+            _paletteModeBox.Top = 269;
+            _paletteModeBox.Width = 180;
+            _paletteModeBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _paletteModeBox.Items.Add("Global (stable)");
+            _paletteModeBox.Items.Add("Per-frame (more accurate)");
+            SelectPaletteMode(_settings.PaletteMode);
+
+            _ditherBox = new CheckBox();
+            _ditherBox.Text = "Dithering";
+            _ditherBox.Left = 340;
+            _ditherBox.Top = 270;
+            _ditherBox.Width = 90;
+            _ditherBox.Checked = _settings.Dithering;
+
+            Label lblPalHint = new Label();
+            lblPalHint.Text = "Custom encoder only. Per-frame may flicker.";
+            lblPalHint.Left = 150;
+            lblPalHint.Top = 295;
+            lblPalHint.Width = 300;
+            lblPalHint.Height = 20;
+            lblPalHint.ForeColor = Color.DimGray;
+
+            _encoderBox.SelectedIndexChanged += (s, e) => UpdateEncoderOptionState();
+
             Label lblSound = new Label();
             lblSound.Text = "Notification sound:";
             lblSound.Left = 12;
-            lblSound.Top = 240;
+            lblSound.Top = 325;
             lblSound.Width = 130;
 
             _soundBox = new ComboBox();
             _soundBox.Left = 150;
-            _soundBox.Top = 237;
+            _soundBox.Top = 322;
             _soundBox.Width = 140;
             _soundBox.DropDownStyle = ComboBoxStyle.DropDownList;
             _soundBox.Items.Add("None");
@@ -172,7 +230,7 @@ namespace GifMaker
             Button btnTestSound = new Button();
             btnTestSound.Text = "Test";
             btnTestSound.Left = 300;
-            btnTestSound.Top = 236;
+            btnTestSound.Top = 321;
             btnTestSound.Width = 60;
             btnTestSound.Click += (s, e) =>
             {
@@ -182,33 +240,33 @@ namespace GifMaker
             Label lblOut = new Label();
             lblOut.Text = "GIF save folder:";
             lblOut.Left = 12;
-            lblOut.Top = 280;
+            lblOut.Top = 360;
             lblOut.Width = 130;
 
             _outputBox = new TextBox();
             _outputBox.Left = 150;
-            _outputBox.Top = 277;
+            _outputBox.Top = 357;
             _outputBox.Width = 260;
             _outputBox.Text = _settings.ResolveOutputFolder();
 
             Button btnBrowse = new Button();
             btnBrowse.Text = "Browse...";
             btnBrowse.Left = 420;
-            btnBrowse.Top = 276;
+            btnBrowse.Top = 356;
             btnBrowse.Width = 75;
             btnBrowse.Click += (s, e) => BrowseOutputFolder();
 
             Label lblOutHint = new Label();
             lblOutHint.Text = "All recordings are saved here (shared across versions if you set the same folder).";
             lblOutHint.Left = 150;
-            lblOutHint.Top = 303;
+            lblOutHint.Top = 383;
             lblOutHint.Width = 355;
             lblOutHint.Height = 20;
             lblOutHint.ForeColor = Color.DimGray;
 
             _status = new Label();
             _status.Left = 12;
-            _status.Top = 335;
+            _status.Top = 415;
             _status.Width = 490;
             _status.Height = 20;
             _status.ForeColor = Color.DarkRed;
@@ -217,14 +275,14 @@ namespace GifMaker
             Button btnSave = new Button();
             btnSave.Text = "Save";
             btnSave.Left = 330;
-            btnSave.Top = 370;
+            btnSave.Top = 450;
             btnSave.Width = 80;
             btnSave.Click += (s, e) => SaveSettings();
 
             Button btnCancel = new Button();
             btnCancel.Text = "Cancel";
             btnCancel.Left = 420;
-            btnCancel.Top = 370;
+            btnCancel.Top = 450;
             btnCancel.Width = 80;
             btnCancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
 
@@ -242,6 +300,13 @@ namespace GifMaker
             Controls.Add(_scaleBox);
             Controls.Add(lblColor);
             Controls.Add(_colorBox);
+            Controls.Add(lblEncoder);
+            Controls.Add(_encoderBox);
+            Controls.Add(lblEncHint);
+            Controls.Add(lblPalette);
+            Controls.Add(_paletteModeBox);
+            Controls.Add(_ditherBox);
+            Controls.Add(lblPalHint);
             Controls.Add(lblSound);
             Controls.Add(_soundBox);
             Controls.Add(btnTestSound);
@@ -256,7 +321,9 @@ namespace GifMaker
             AcceptButton = btnSave;
             CancelButton = btnCancel;
 
+            ClientSize = new Size(520, 500);
             BuildAdvancedPanel();
+            UpdateEncoderOptionState();
             KeyPreview = true;
             KeyPress += SettingsForm_KeyPress;
             this.MouseDown += (s, e) => { this.ActiveControl = null; };
@@ -353,6 +420,42 @@ namespace GifMaker
             }
         }
 
+        private void SelectEncoder(string encoder)
+        {
+            if (string.Equals(encoder, "GDI", StringComparison.OrdinalIgnoreCase))
+                _encoderBox.SelectedIndex = 1;
+            else
+                _encoderBox.SelectedIndex = 0;
+        }
+
+        private string ReadEncoder()
+        {
+            if (_encoderBox != null && _encoderBox.SelectedIndex == 1) return "GDI";
+            return "Custom";
+        }
+
+        private void SelectPaletteMode(string mode)
+        {
+            if (string.Equals(mode, "PerFrame", StringComparison.OrdinalIgnoreCase))
+                _paletteModeBox.SelectedIndex = 1;
+            else
+                _paletteModeBox.SelectedIndex = 0;
+        }
+
+        private string ReadPaletteMode()
+        {
+            if (_paletteModeBox != null && _paletteModeBox.SelectedIndex == 1) return "PerFrame";
+            return "Global";
+        }
+
+        private void UpdateEncoderOptionState()
+        {
+            bool custom = ReadEncoder() == "Custom";
+            if (_colorBox != null) _colorBox.Enabled = custom;
+            if (_paletteModeBox != null) _paletteModeBox.Enabled = custom;
+            if (_ditherBox != null) _ditherBox.Enabled = custom;
+        }
+
         private void HotkeyBox_KeyDown(object sender, KeyEventArgs e)
         {
             e.SuppressKeyPress = true;
@@ -382,7 +485,7 @@ namespace GifMaker
         {
             _advancedPanel = new Panel();
             _advancedPanel.Left = 10;
-            _advancedPanel.Top = 420;
+            _advancedPanel.Top = 500;
             _advancedPanel.Width = 500;
             _advancedPanel.Height = 90;
             _advancedPanel.Visible = false;
@@ -465,8 +568,8 @@ namespace GifMaker
         {
             if (_advancedPanel == null || _advancedPanel.Visible) return;
             _advancedPanel.Visible = true;
-            this.ClientSize = new Size(this.ClientSize.Width, 530);
-            _advancedPanel.Top = 420;
+            this.ClientSize = new Size(this.ClientSize.Width, 610);
+            _advancedPanel.Top = 500;
             // move buttons? keep as is; panel is below
         }
 
@@ -577,6 +680,9 @@ namespace GifMaker
             string trayIconPath = _trayIconBox != null ? _trayIconBox.Text.Trim() : (_settings.TrayIconPath ?? "");
             int scale = ReadScalePercent();
             int gifColors = ReadGifColors();
+            string encoder = ReadEncoder();
+            string paletteMode = ReadPaletteMode();
+            bool dithering = _ditherBox != null && _ditherBox.Checked;
 
             if (!ValidateTrayIconPath(trayIconPath, true))
             {
@@ -593,6 +699,9 @@ namespace GifMaker
             _settings.TrayIconPath = trayIconPath;
             _settings.CaptureScalePercent = scale;
             _settings.GifColors = gifColors;
+            _settings.Encoder = encoder;
+            _settings.PaletteMode = paletteMode;
+            _settings.Dithering = dithering;
             _settings.Normalize();
             _settings.Save();
 

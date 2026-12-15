@@ -13,10 +13,13 @@ $refs = @(
 foreach ($r in $refs) { if (-not (Test-Path -LiteralPath $r)) { throw "missing reference: $r" } }
 
 $exe  = Join-Path $here 'GifMaker.exe'
+$ico  = Join-Path $here 'GifMaker.ico'
 $src  = @(Get-ChildItem -LiteralPath $here -Filter *.cs | ForEach-Object { $_.FullName })
 if ($src.Count -eq 0) { throw "no .cs files found in $here" }
 
-$argv = @('/nologo', '/target:winexe', '/optimize+', ('/out:' + $exe)) + $src
+$argv = @('/nologo', '/target:winexe', '/optimize+', ('/out:' + $exe))
+if (Test-Path -LiteralPath $ico) { $argv += ('/win32icon:' + $ico) }
+$argv += $src
 foreach ($r in $refs) { $argv += ('/r:' + $r) }
 
 & $csc $argv

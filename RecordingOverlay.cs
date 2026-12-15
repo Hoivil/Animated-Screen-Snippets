@@ -336,9 +336,41 @@ namespace GifMaker
 
             Rectangle r = _recordRectLocal;
 
-            using (Pen pen = new Pen(Color.FromArgb(230, 255, 60, 60), 2))
+            Rectangle frame = new Rectangle(r.Left - 2, r.Top - 2, r.Width + 3, r.Height + 3);
+            int cornerLen = 14;
+            int midLen = 10;
+
+            // Dotted/dashed base lines
+            using (Pen dashPen = new Pen(Color.FromArgb(170, 255, 70, 70), 1))
             {
-                g.DrawRectangle(pen, r.Left - 2, r.Top - 2, r.Width + 3, r.Height + 3);
+                dashPen.DashStyle = DashStyle.Custom;
+                dashPen.DashPattern = new float[] { 2f, 4f };
+                g.DrawRectangle(dashPen, frame);
+            }
+
+            // Solid corners and mid-side marks
+            using (Pen solidPen = new Pen(Color.FromArgb(235, 255, 60, 60), 2))
+            {
+                // Top-left
+                g.DrawLine(solidPen, frame.Left, frame.Top, frame.Left + cornerLen, frame.Top);
+                g.DrawLine(solidPen, frame.Left, frame.Top, frame.Left, frame.Top + cornerLen);
+                // Top-right
+                g.DrawLine(solidPen, frame.Right - cornerLen, frame.Top, frame.Right, frame.Top);
+                g.DrawLine(solidPen, frame.Right, frame.Top, frame.Right, frame.Top + cornerLen);
+                // Bottom-right
+                g.DrawLine(solidPen, frame.Right - cornerLen, frame.Bottom, frame.Right, frame.Bottom);
+                g.DrawLine(solidPen, frame.Right, frame.Bottom - cornerLen, frame.Right, frame.Bottom);
+                // Bottom-left
+                g.DrawLine(solidPen, frame.Left, frame.Bottom, frame.Left + cornerLen, frame.Bottom);
+                g.DrawLine(solidPen, frame.Left, frame.Bottom - cornerLen, frame.Left, frame.Bottom);
+
+                // Mid marks
+                int mx = frame.Left + frame.Width / 2;
+                int my = frame.Top + frame.Height / 2;
+                g.DrawLine(solidPen, mx - (midLen / 2), frame.Top, mx + (midLen / 2), frame.Top);       // top middle
+                g.DrawLine(solidPen, mx - (midLen / 2), frame.Bottom, mx + (midLen / 2), frame.Bottom); // bottom middle
+                g.DrawLine(solidPen, frame.Left, my - (midLen / 2), frame.Left, my + (midLen / 2));     // left middle
+                g.DrawLine(solidPen, frame.Right, my - (midLen / 2), frame.Right, my + (midLen / 2));   // right middle
             }
 
 

@@ -136,29 +136,133 @@ namespace GifMaker
             return MedianCut(px, maxColors);
         }
 
-        public static void PrepareGlobalPalette(Bitmap sample, int maxColors, out byte[] gct, out byte[] lookup, out int colorBits)
+        public static void PrepareGlobalPalette(Bitmap sample, int maxColors, out byte[] gct, out byte[] lookup, out int colorBits, out int[][] paletteColors)
         {
             List<Bitmap> one = new List<Bitmap>();
             one.Add(sample);
-            int[][] palette = BuildGlobalPalette(one, maxColors);
-            lookup = BuildLookup(palette);
+            paletteColors = BuildGlobalPalette(one, maxColors);
+            lookup = BuildLookup(paletteColors);
 
-            int colorCount = palette.Length;
+            int colorCount = paletteColors.Length;
             colorBits = BitsNeeded(colorCount - 1);
             if (colorBits < 2) colorBits = 2;
             int tableSize = 1 << colorBits;
             gct = new byte[tableSize * 3];
             for (int i = 0; i < colorCount; i++)
             {
-                gct[i * 3 + 0] = (byte)palette[i][0];
-                gct[i * 3 + 1] = (byte)palette[i][1];
-                gct[i * 3 + 2] = (byte)palette[i][2];
+                gct[i * 3 + 0] = (byte)paletteColors[i][0];
+                gct[i * 3 + 1] = (byte)paletteColors[i][1];
+                gct[i * 3 + 2] = (byte)paletteColors[i][2];
             }
         }
 
         public static byte[] EncodeFrameData(Bitmap bmp, int delayHundredths, int colorBits, byte[] lookup)
         {
             return EncodeFrame(bmp, delayHundredths, colorBits, lookup);
+        }
+
+        public static byte[] EncodeFrameDataCustom(Bitmap bmp, int delayHundredths, int colorBits, byte[] lookup, int[][] paletteColors, bool dithering)
+        {
+            int w = bmp.Width;
+            int h = bmp.Height;
+            byte[] indices = dithering
+                ? MapToPaletteIndicesDithered(bmp, paletteColors)
+                : MapToPaletteIndices(bmp, lookup);
+
+            int minCodeSize = colorBits;
+            if (minCodeSize < 2) minCodeSize = 2;
+            byte[] lzw = LzwEncode(indices, minCodeSize);
+
+            using (MemoryStream ms = new MemoryStream(indices.Length / 2 + 64))
+            {
+                // GCE
+                ms.WriteByte(0x21);
+                ms.WriteByte(0xF9);
+                ms.WriteByte(0x04);
+                ms.WriteByte(0x00);
+                WriteUInt16(ms, (ushort)delayHundredths);
+                ms.WriteByte(0x00);
+                ms.WriteByte(0x00);
+
+                // Image descriptor (no local color table; uses GCT)
+                ms.WriteByte(0x2C);
+                WriteUInt16(ms, 0);
+                WriteUInt16(ms, 0);
+                WriteUInt16(ms, (ushort)w);
+                WriteUInt16(ms, (ushort)h);
+                ms.WriteByte(0x00);
+
+                // LZW image data
+                ms.WriteByte((byte)minCodeSize);
+                WriteSubBlocks(ms, lzw);
+                ms.WriteByte(0x00);
+
+                return ms.ToArray();
+            }
+        }
+
+        public static byte[] EncodeFramePerFramePalette(Bitmap bmp, int delayHundredths, int maxColors, bool dithering)
+        {
+            int w = bmp.Width;
+            int h = bmp.Height;
+            byte[] rgba = GetRgba(bmp);
+
+            byte[] palette;
+            byte[] indices;
+            Quantize(rgba, w, h, maxColors, out palette, out indices);
+            if (dithering)
+            {
+                // Build paletteColors array for dithering remap
+                int count = palette.Length / 3;
+                int[][] pc = new int[count][];
+                for (int i = 0; i < count; i++) pc[i] = new int[] { palette[i * 3], palette[i * 3 + 1], palette[i * 3 + 2] };
+                indices = MapRgbaToPaletteIndicesDithered(rgba, w, h, pc);
+            }
+
+            int colorCount = palette.Length / 3;
+            int colorBits = BitsNeeded(colorCount - 1);
+            if (colorBits < 2) colorBits = 2;
+            int tableSize = 1 << colorBits;
+            if (colorCount < tableSize)
+            {
+                byte[] padded = new byte[tableSize * 3];
+                Buffer.BlockCopy(palette, 0, padded, 0, palette.Length);
+                palette = padded;
+            }
+
+            int minCodeSize = colorBits;
+            byte[] lzw = LzwEncode(indices, minCodeSize);
+
+            using (MemoryStream ms = new MemoryStream(indices.Length / 2 + palette.Length + 64))
+            {
+                // GCE
+                ms.WriteByte(0x21);
+                ms.WriteByte(0xF9);
+                ms.WriteByte(0x04);
+                ms.WriteByte(0x00);
+                WriteUInt16(ms, (ushort)delayHundredths);
+                ms.WriteByte(0x00);
+                ms.WriteByte(0x00);
+
+                // Image descriptor with local color table
+                ms.WriteByte(0x2C);
+                WriteUInt16(ms, 0);
+                WriteUInt16(ms, 0);
+                WriteUInt16(ms, (ushort)w);
+                WriteUInt16(ms, (ushort)h);
+                byte packed = (byte)(0x80 | (colorBits - 1));
+                ms.WriteByte(packed);
+
+                // Local color table
+                ms.Write(palette, 0, palette.Length);
+
+                // LZW
+                ms.WriteByte((byte)minCodeSize);
+                WriteSubBlocks(ms, lzw);
+                ms.WriteByte(0x00);
+
+                return ms.ToArray();
+            }
         }
 
         private static int[][] MedianCut(int[] px, int maxColors)
@@ -272,6 +376,80 @@ namespace GifMaker
             {
                 bmp.UnlockBits(data);
             }
+        }
+
+        private static byte[] MapToPaletteIndicesDithered(Bitmap bmp, int[][] paletteColors)
+        {
+            // Ordered Bayer 4x4 dithering
+            int[] bayer = new int[] {
+                0,  8,  2, 10,
+                12, 4, 14, 6,
+                3, 11, 1,  9,
+                15, 7, 13, 5
+            };
+
+            Rectangle rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
+            BitmapData data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
+            {
+                int w = bmp.Width;
+                int h = bmp.Height;
+                byte[] indices = new byte[w * h];
+                int stride = data.Stride;
+                byte[] row = new byte[Math.Abs(stride)];
+                for (int y = 0; y < h; y++)
+                {
+                    Marshal.Copy(IntPtr.Add(data.Scan0, y * stride), row, 0, row.Length);
+                    int rowOff = y * w;
+                    int yMod = (y & 3) * 4;
+                    for (int x = 0; x < w; x++)
+                    {
+                        int src = x * 4;
+                        int t = bayer[yMod + (x & 3)] - 8; // -8..7
+                        int r = ClampColor(row[src + 2] + t);
+                        int g = ClampColor(row[src + 1] + t);
+                        int b = ClampColor(row[src + 0] + t);
+                        indices[rowOff + x] = (byte)NearestIndex(r, g, b, paletteColors);
+                    }
+                }
+                return indices;
+            }
+            finally
+            {
+                bmp.UnlockBits(data);
+            }
+        }
+
+        private static byte[] MapRgbaToPaletteIndicesDithered(byte[] rgba, int width, int height, int[][] paletteColors)
+        {
+            int[] bayer = new int[] {
+                0,  8,  2, 10,
+                12, 4, 14, 6,
+                3, 11, 1,  9,
+                15, 7, 13, 5
+            };
+            byte[] indices = new byte[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                int yMod = (y & 3) * 4;
+                for (int x = 0; x < width; x++)
+                {
+                    int o = (y * width + x) * 4;
+                    int t = bayer[yMod + (x & 3)] - 8;
+                    int r = ClampColor(rgba[o] + t);
+                    int g = ClampColor(rgba[o + 1] + t);
+                    int b = ClampColor(rgba[o + 2] + t);
+                    indices[y * width + x] = (byte)NearestIndex(r, g, b, paletteColors);
+                }
+            }
+            return indices;
+        }
+
+        private static int ClampColor(int v)
+        {
+            if (v < 0) return 0;
+            if (v > 255) return 255;
+            return v;
         }
 
         private static void Quantize(byte[] rgba, int width, int height, int maxColors, out byte[] palette, out byte[] indices)

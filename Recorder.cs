@@ -16,6 +16,7 @@ namespace GifMaker
         private Rectangle _bounds;
         private readonly object _boundsLock = new object();
         private readonly List<byte[]> _encodedFrames;
+        private readonly List<Bitmap> _bitmapFrames;
         private readonly List<long> _frameTimesMs;
         private readonly System.Threading.Timer _timer;
         private readonly Stopwatch _sw;
@@ -23,6 +24,9 @@ namespace GifMaker
         private readonly int _maxFrames;
         private readonly int _scalePercent;
         private readonly int _gifColors;
+        private readonly bool _useGdi;
+        private readonly string _paletteMode; // Global | PerFrame
+        private readonly bool _dithering;
         private int _capturing; // 0/1 guard to prevent overlap
         private int _limitFired;
         private bool _recording;
@@ -32,6 +36,7 @@ namespace GifMaker
         private readonly object _paletteLock = new object();
         private byte[] _gct;
         private byte[] _lookup;
+        private int[][] _paletteColors;
         private int _colorBits;
         private int _frameWidth;
         private int _frameHeight;
@@ -51,19 +56,24 @@ namespace GifMaker
             }
         }
 
-        public Recorder(Rectangle bounds) : this(bounds, 30, 10, 100, 256)
+        public Recorder(Rectangle bounds) : this(bounds, 30, 10, 100, 256, "Custom", "Global", false)
         {
         }
 
-        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds) : this(bounds, fps, maxDurationSeconds, 100, 256)
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds) : this(bounds, fps, maxDurationSeconds, 100, 256, "Custom", "Global", false)
         {
         }
 
-        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent) : this(bounds, fps, maxDurationSeconds, scalePercent, 256)
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent) : this(bounds, fps, maxDurationSeconds, scalePercent, 256, "Custom", "Global", false)
         {
         }
 
         public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, int gifColors)
+            : this(bounds, fps, maxDurationSeconds, scalePercent, gifColors, "Custom", "Global", false)
+        {
+        }
+
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, int gifColors, string encoder, string paletteMode, bool dithering)
         {
             int w = Math.Max(2, bounds.Width);
             int h = Math.Max(2, bounds.Height);
@@ -82,7 +92,12 @@ namespace GifMaker
             if (_gifColors != 256 && _gifColors != 128 && _gifColors != 64 && _gifColors != 32 && _gifColors != 16)
                 _gifColors = 256;
 
+            _useGdi = string.Equals(encoder, "GDI", StringComparison.OrdinalIgnoreCase);
+            _paletteMode = string.Equals(paletteMode, "PerFrame", StringComparison.OrdinalIgnoreCase) ? "PerFrame" : "Global";
+            _dithering = dithering;
+
             _encodedFrames = new List<byte[]>();
+            _bitmapFrames = new List<Bitmap>();
             _frameTimesMs = new List<long>();
             _sw = new Stopwatch();
             _frameDelayMs = Math.Max(15, 1000 / fps);
@@ -96,7 +111,8 @@ namespace GifMaker
             _recording = true;
             _sw.Reset();
             _sw.Start();
-            _timer.Change(0, _frameDelayMs);
+            // Small initial delay so overlay windows/capture-exclusion settle before first frame.
+            _timer.Change(100, _frameDelayMs);
         }
 
         public void Stop()
@@ -119,9 +135,13 @@ namespace GifMaker
                 if (!_recording || _disposed) return;
 
                 bool hitLimit = false;
-                lock (_encodedFrames)
+                if (_useGdi)
                 {
-                    if (_encodedFrames.Count >= _maxFrames) hitLimit = true;
+                    lock (_bitmapFrames) { if (_bitmapFrames.Count >= _maxFrames) hitLimit = true; }
+                }
+                else
+                {
+                    lock (_encodedFrames) { if (_encodedFrames.Count >= _maxFrames) hitLimit = true; }
                 }
                 if (hitLimit)
                 {
@@ -159,22 +179,49 @@ namespace GifMaker
                     finalBmp = scaled;
                 }
 
-                // Build global palette once from the first frame, then encode frames immediately (low memory).
-                EnsurePalette(finalBmp);
-                int delay = Math.Max(2, _frameDelayMs / 10);
-                byte[] frameData = GifEncoder.EncodeFrameData(finalBmp, delay, _colorBits, _lookup);
-                int fw = finalBmp.Width;
-                int fh = finalBmp.Height;
-                finalBmp.Dispose();
-
-                lock (_encodedFrames)
+                if (_useGdi)
                 {
-                    if (_encodedFrames.Count < _maxFrames)
+                    lock (_bitmapFrames)
                     {
-                        _encodedFrames.Add(frameData);
-                        _frameTimesMs.Add(ms);
-                        _frameWidth = fw;
-                        _frameHeight = fh;
+                        if (_bitmapFrames.Count < _maxFrames)
+                        {
+                            _bitmapFrames.Add(finalBmp);
+                            _frameTimesMs.Add(ms);
+                            _frameWidth = finalBmp.Width;
+                            _frameHeight = finalBmp.Height;
+                        }
+                        else
+                        {
+                            finalBmp.Dispose();
+                        }
+                    }
+                }
+                else
+                {
+                    int delay = Math.Max(2, _frameDelayMs / 10);
+                    byte[] frameData;
+                    if (_paletteMode == "PerFrame")
+                    {
+                        frameData = GifEncoder.EncodeFramePerFramePalette(finalBmp, delay, _gifColors, _dithering);
+                    }
+                    else
+                    {
+                        EnsurePalette(finalBmp);
+                        frameData = GifEncoder.EncodeFrameDataCustom(finalBmp, delay, _colorBits, _lookup, _paletteColors, _dithering);
+                    }
+                    int fw = finalBmp.Width;
+                    int fh = finalBmp.Height;
+                    finalBmp.Dispose();
+
+                    lock (_encodedFrames)
+                    {
+                        if (_encodedFrames.Count < _maxFrames)
+                        {
+                            _encodedFrames.Add(frameData);
+                            _frameTimesMs.Add(ms);
+                            _frameWidth = fw;
+                            _frameHeight = fh;
+                        }
                     }
                 }
             }
@@ -197,15 +244,23 @@ namespace GifMaker
                 byte[] gct;
                 byte[] lookup;
                 int colorBits;
-                GifEncoder.PrepareGlobalPalette(sample, _gifColors, out gct, out lookup, out colorBits);
+                int[][] paletteColors;
+                GifEncoder.PrepareGlobalPalette(sample, _gifColors, out gct, out lookup, out colorBits, out paletteColors);
                 _gct = gct;
                 _lookup = lookup;
                 _colorBits = colorBits;
+                _paletteColors = paletteColors;
             }
         }
 
         public void SaveGif(string path)
         {
+            if (_useGdi)
+            {
+                SaveGifGdi(path);
+                return;
+            }
+
             List<byte[]> framesCopy;
             List<long> timesCopy;
             int w;
@@ -220,14 +275,13 @@ namespace GifMaker
             }
             gct = _gct;
 
-            if (framesCopy.Count == 0 || gct == null)
+            if (framesCopy.Count == 0)
                 throw new InvalidOperationException("No frames were captured.");
 
             string dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
             int[] delays = BuildFrameDelaysHundredths(timesCopy, framesCopy.Count, _frameDelayMs);
-            // Patch delays into pre-encoded frame bytes (delay is at fixed offset in GCE block)
             for (int i = 0; i < framesCopy.Count; i++)
             {
                 int delay = (i < delays.Length) ? delays[i] : Math.Max(2, _frameDelayMs / 10);
@@ -243,14 +297,24 @@ namespace GifMaker
                     WriteAscii(fs, "GIF89a");
                     WriteUInt16(fs, (ushort)w);
                     WriteUInt16(fs, (ushort)h);
-                    // GCT flag=1, color resolution=colorBits-1, sort=0, GCT size=colorBits-1
-                    int colorBits = BitsNeeded(gct.Length / 3 - 1);
-                    if (colorBits < 2) colorBits = 2;
-                    byte packed = (byte)(0x80 | ((colorBits - 1) << 4) | (colorBits - 1));
-                    fs.WriteByte(packed);
-                    fs.WriteByte(0x00); // bg index
-                    fs.WriteByte(0x00); // pixel aspect ratio
-                    fs.Write(gct, 0, gct.Length);
+
+                    if (gct != null && _paletteMode == "Global")
+                    {
+                        int colorBits = BitsNeeded(gct.Length / 3 - 1);
+                        if (colorBits < 2) colorBits = 2;
+                        byte packed = (byte)(0x80 | ((colorBits - 1) << 4) | (colorBits - 1));
+                        fs.WriteByte(packed);
+                        fs.WriteByte(0x00); // bg index
+                        fs.WriteByte(0x00); // pixel aspect ratio
+                        fs.Write(gct, 0, gct.Length);
+                    }
+                    else
+                    {
+                        // No GCT; frames carry local color tables (per-frame palette mode)
+                        fs.WriteByte(0x70);
+                        fs.WriteByte(0x00);
+                        fs.WriteByte(0x00);
+                    }
 
                     WriteLoopExtension(fs, 0);
 
@@ -348,6 +412,145 @@ namespace GifMaker
             return bits;
         }
 
+        private void SaveGifGdi(string path)
+        {
+            List<Bitmap> framesCopy;
+            List<long> timesCopy;
+            lock (_bitmapFrames)
+            {
+                framesCopy = new List<Bitmap>(_bitmapFrames);
+                timesCopy = new List<long>(_frameTimesMs);
+            }
+
+            if (framesCopy.Count == 0)
+                throw new InvalidOperationException("No frames were captured.");
+
+            string dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            int[] delays = BuildFrameDelaysHundredths(timesCopy, framesCopy.Count, _frameDelayMs);
+
+            ImageCodecInfo gifEncoder = GetEncoder(ImageFormat.Gif);
+            if (gifEncoder == null)
+                throw new InvalidOperationException("GIF encoder not found.");
+
+            if (framesCopy.Count == 1)
+            {
+                framesCopy[0].Save(path, ImageFormat.Gif);
+                PatchGifLoop(path, 0);
+                return;
+            }
+
+            EncoderParameters epMulti = new EncoderParameters(1);
+            epMulti.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.MultiFrame);
+
+            EncoderParameters epFrame = new EncoderParameters(1);
+            epFrame.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.FrameDimensionTime);
+
+            EncoderParameters epFlush = new EncoderParameters(1);
+            epFlush.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.Flush);
+
+            PropertyItem delayItem = CreateDelayPropertyItem(delays);
+            framesCopy[0].SetPropertyItem(delayItem);
+
+            try
+            {
+                PropertyItem loopItem = CreateLoopPropertyItem(0);
+                framesCopy[0].SetPropertyItem(loopItem);
+            }
+            catch { }
+
+            framesCopy[0].Save(path, gifEncoder, epMulti);
+
+            for (int i = 1; i < framesCopy.Count; i++)
+            {
+                framesCopy[0].SaveAdd(framesCopy[i], epFrame);
+            }
+
+            framesCopy[0].SaveAdd(epFlush);
+            PatchGifLoop(path, 0);
+        }
+
+        private static ImageCodecInfo GetEncoder(ImageFormat format)
+        {
+            ImageCodecInfo[] codecs = ImageCodecInfo.GetImageDecoders();
+            for (int i = 0; i < codecs.Length; i++)
+            {
+                if (codecs[i].FormatID == format.Guid)
+                    return codecs[i];
+            }
+            return null;
+        }
+
+        private static PropertyItem CreateDelayPropertyItem(int[] delaysHundredths)
+        {
+            PropertyItem prop = (PropertyItem)Activator.CreateInstance(typeof(PropertyItem), true);
+            prop.Id = 0x5100;   // PropertyTagFrameDelay
+            prop.Type = 4;      // LONG
+            prop.Len = 4 * delaysHundredths.Length;
+            byte[] bytes = new byte[4 * delaysHundredths.Length];
+            for (int i = 0; i < delaysHundredths.Length; i++)
+            {
+                int v = delaysHundredths[i];
+                if (v < 1) v = 1;
+                byte[] b = BitConverter.GetBytes(v);
+                Buffer.BlockCopy(b, 0, bytes, i * 4, 4);
+            }
+            prop.Value = bytes;
+            return prop;
+        }
+
+        private static PropertyItem CreateLoopPropertyItem(short loopCount)
+        {
+            PropertyItem prop = (PropertyItem)Activator.CreateInstance(typeof(PropertyItem), true);
+            prop.Id = 0x5101; // PropertyTagLoopCount
+            prop.Type = 3;    // SHORT
+            prop.Len = 2;
+            prop.Value = BitConverter.GetBytes(loopCount);
+            return prop;
+        }
+
+        private static void PatchGifLoop(string path, ushort loopCount)
+        {
+            try
+            {
+                byte[] bytes = File.ReadAllBytes(path);
+                if (bytes.Length < 13) return;
+                if (bytes[0] != 'G' || bytes[1] != 'I' || bytes[2] != 'F') return;
+
+                int pos = 6; // after "GIF89a"
+                if (pos + 7 > bytes.Length) return;
+                byte packed = bytes[pos + 4];
+                int gctFlag = (packed & 0x80) >> 7;
+                int gctSize = 2 << (packed & 0x07); // number of colors
+                pos += 7;
+                if (gctFlag == 1)
+                {
+                    pos += 3 * gctSize;
+                }
+                if (pos > bytes.Length) return;
+
+                byte[] ext = new byte[19];
+                ext[0] = 0x21; // Extension Introducer
+                ext[1] = 0xFF; // Application Extension Label
+                ext[2] = 0x0B; // Block Size
+                byte[] name = System.Text.Encoding.ASCII.GetBytes("NETSCAPE2.0");
+                Array.Copy(name, 0, ext, 3, 11);
+                ext[14] = 0x03; // Sub-block size
+                ext[15] = 0x01; // Sub-block ID
+                ext[16] = (byte)(loopCount & 0xFF);
+                ext[17] = (byte)((loopCount >> 8) & 0xFF);
+                ext[18] = 0x00; // Block terminator
+
+                byte[] result = new byte[bytes.Length + ext.Length];
+                Array.Copy(bytes, 0, result, 0, pos);
+                Array.Copy(ext, 0, result, pos, ext.Length);
+                Array.Copy(bytes, pos, result, pos + ext.Length, bytes.Length - pos);
+                File.WriteAllBytes(path, result);
+            }
+            catch { }
+        }
+
         public void Dispose()
         {
             if (_disposed) return;
@@ -358,6 +561,14 @@ namespace GifMaker
             {
                 _encodedFrames.Clear();
                 _frameTimesMs.Clear();
+            }
+            lock (_bitmapFrames)
+            {
+                foreach (Bitmap b in _bitmapFrames)
+                {
+                    try { b.Dispose(); } catch { }
+                }
+                _bitmapFrames.Clear();
             }
             _gct = null;
             _lookup = null;

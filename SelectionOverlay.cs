@@ -183,10 +183,40 @@ namespace GifMaker
                     // Reveal the original (undarkened) area inside selection
                     g.DrawImage(_screenshot, r, r, GraphicsUnit.Pixel);
 
-                    // Border
-                    using (Pen pen = new Pen(Color.FromArgb(204, 255, 80, 80), 2))
+                    // Border (same style as recording frame, but white while drawing)
+                    Rectangle frame = new Rectangle(r.X, r.Y, r.Width - 1, r.Height - 1);
+                    int cornerLen = 14;
+                    int midLen = 10;
+
+                    using (Pen dashPen = new Pen(Color.FromArgb(170, 255, 255, 255), 1))
                     {
-                        g.DrawRectangle(pen, r.X, r.Y, r.Width - 1, r.Height - 1);
+                        dashPen.DashStyle = DashStyle.Custom;
+                        dashPen.DashPattern = new float[] { 2f, 4f };
+                        g.DrawRectangle(dashPen, frame);
+                    }
+
+                    using (Pen solidPen = new Pen(Color.FromArgb(235, 255, 255, 255), 2))
+                    {
+                        // Top-left
+                        g.DrawLine(solidPen, frame.Left, frame.Top, frame.Left + cornerLen, frame.Top);
+                        g.DrawLine(solidPen, frame.Left, frame.Top, frame.Left, frame.Top + cornerLen);
+                        // Top-right
+                        g.DrawLine(solidPen, frame.Right - cornerLen, frame.Top, frame.Right, frame.Top);
+                        g.DrawLine(solidPen, frame.Right, frame.Top, frame.Right, frame.Top + cornerLen);
+                        // Bottom-right
+                        g.DrawLine(solidPen, frame.Right - cornerLen, frame.Bottom, frame.Right, frame.Bottom);
+                        g.DrawLine(solidPen, frame.Right, frame.Bottom - cornerLen, frame.Right, frame.Bottom);
+                        // Bottom-left
+                        g.DrawLine(solidPen, frame.Left, frame.Bottom, frame.Left + cornerLen, frame.Bottom);
+                        g.DrawLine(solidPen, frame.Left, frame.Bottom - cornerLen, frame.Left, frame.Bottom);
+
+                        // Mid marks
+                        int mx = frame.Left + frame.Width / 2;
+                        int my = frame.Top + frame.Height / 2;
+                        g.DrawLine(solidPen, mx - (midLen / 2), frame.Top, mx + (midLen / 2), frame.Top);
+                        g.DrawLine(solidPen, mx - (midLen / 2), frame.Bottom, mx + (midLen / 2), frame.Bottom);
+                        g.DrawLine(solidPen, frame.Left, my - (midLen / 2), frame.Left, my + (midLen / 2));
+                        g.DrawLine(solidPen, frame.Right, my - (midLen / 2), frame.Right, my + (midLen / 2));
                     }
 
                     DrawDimensionLabels(g, r, ClientRectangle);
@@ -219,7 +249,7 @@ namespace GifMaker
 
             using (Font f = new Font("Segoe UI", 12, FontStyle.Bold))
             using (SolidBrush bg = new SolidBrush(Color.FromArgb(160, 0, 0, 0)))
-            using (SolidBrush fg = new SolidBrush(Color.FromArgb(204, 255, 80, 80)))
+            using (SolidBrush fg = new SolidBrush(Color.FromArgb(235, 255, 255, 255)))
             {
                 // Width label (horizontal, top side)
                 SizeF wSize = g.MeasureString(wText, f);

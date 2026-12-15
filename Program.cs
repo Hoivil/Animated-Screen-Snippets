@@ -106,6 +106,9 @@ namespace GifMaker
             _tray.ContextMenuStrip = menu;
             _tray.Visible = true;
             _tray.DoubleClick += (s, e) => StartSelection();
+
+            // Ensure shortcut uses the main app icon (tray icon is separate/simplified).
+            try { UpdateDesktopShortcutIcon(GetMainAppIconPath()); } catch { }
             _tray.BalloonTipClicked += (s, e) =>
             {
                 try
@@ -175,7 +178,7 @@ namespace GifMaker
                         if (old != null) old.Dispose();
                     }
                     catch { }
-                    try { UpdateDesktopShortcutIcon(_settings.TrayIconPath); } catch { }
+                    try { UpdateDesktopShortcutIcon(GetMainAppIconPath()); } catch { }
                 }
             }
         }
@@ -221,10 +224,10 @@ namespace GifMaker
                 Rectangle rect = _overlay.SelectedRegion;
                 var ov = _overlay;
                 _overlay = null;
-                if (ov != null) ov.Dispose();
 
                 if (rect.Width < 2 || rect.Height < 2)
                 {
+                    if (ov != null) ov.Dispose();
                     return;
                 }
 
@@ -233,6 +236,9 @@ namespace GifMaker
                 const long warnPixels = 1000000; // ~1000x1000
                 if (pixels >= warnPixels)
                 {
+                    // Warning dialog needs interaction; close selection overlay before showing dialog.
+                    if (ov != null) { ov.Dispose(); ov = null; }
+
                     using (var dlg = new BigAreaWarningDialog(rect, fps))
                     {
                         dlg.ShowDialog();
@@ -248,16 +254,17 @@ namespace GifMaker
                     }
                 }
 
-                BeginRecording(rect, fps);
+                BeginRecording(rect, fps, ov);
             };
             _overlay.ShowOverlay();
         }
 
-        private void BeginRecording(Rectangle rect, int fps)
+        private void BeginRecording(Rectangle rect, int fps, SelectionOverlay previousSelectionOverlay)
         {
             try
             {
-                _recorder = new Recorder(rect, fps, _settings.MaxDurationSeconds, _settings.CaptureScalePercent, _settings.GifColors);
+                _recorder = new Recorder(rect, fps, _settings.MaxDurationSeconds, _settings.CaptureScalePercent, _settings.GifColors,
+                    _settings.Encoder, _settings.PaletteMode, _settings.Dithering);
                 _recorder.RecordingStopped += (s, e) =>
                 {
                     // no-op; handled by stop call
@@ -283,8 +290,6 @@ namespace GifMaker
                     }
                     catch { }
                 };
-                _recorder.Start();
-
                 try
                 {
                     _recordingOverlay = new RecordingOverlay(_recorder.Bounds);
@@ -299,6 +304,10 @@ namespace GifMaker
                     // Non-fatal: recording still works without the visual frame.
                 }
 
+                // Close selection overlay after recording overlay is shown to avoid a visible "bright flash" gap.
+                try { if (previousSelectionOverlay != null) previousSelectionOverlay.Dispose(); } catch { }
+
+                _recorder.Start();
                 StartRecordingHook();
 
                 _startItem.Enabled = false;
@@ -307,6 +316,7 @@ namespace GifMaker
             }
             catch (Exception ex)
             {
+                try { if (previousSelectionOverlay != null) previousSelectionOverlay.Dispose(); } catch { }
                 StopRecordingHook();
                 CloseRecordingOverlay();
                 _recorder = null;
@@ -698,6 +708,28 @@ namespace GifMaker
             return AppDomain.CurrentDomain.BaseDirectory;
         }
 
+        private static string GetMainAppIconPath()
+        {
+            try
+            {
+                string p = Path.Combine(AppDir(), "GifMaker.ico");
+                if (File.Exists(p)) return p;
+            }
+            catch { }
+            return null;
+        }
+
+        private static string GetDefaultTrayIconPath()
+        {
+            try
+            {
+                string p = Path.Combine(AppDir(), "GifMakerTray.ico");
+                if (File.Exists(p)) return p;
+            }
+            catch { }
+            return GetMainAppIconPath();
+        }
+
         private static Icon LoadTrayIcon(string path)
         {
             try
@@ -705,6 +737,12 @@ namespace GifMaker
                 if (!string.IsNullOrEmpty(path) && File.Exists(path))
                 {
                     return new Icon(path);
+                }
+
+                string def = GetDefaultTrayIconPath();
+                if (!string.IsNullOrEmpty(def) && File.Exists(def))
+                {
+                    return new Icon(def);
                 }
             }
             catch { }

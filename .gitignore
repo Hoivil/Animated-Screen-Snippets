@@ -16,3 +16,5 @@ GifRec.exe
 ScRecorder/
 switch-bugged-b.cmd
 switch-working-a.cmd
+ffmpeg.exe
+tools/

@@ -65,6 +65,8 @@ namespace GifRec
         private SelectionOverlay _overlay;
         private Recorder _recorder;
         private RecordingOverlay _recordingOverlay;
+        private System.Diagnostics.Process _audioCaptureProcess;
+        private string _audioCapturePath;
         private KeyboardHook _recordingHook;
         private KeyboardHook _idleHook;
         private System.Windows.Forms.Timer _altPollTimer;
@@ -166,17 +168,13 @@ namespace GifRec
 
         private void OpenSettings()
         {
-            if (_recorder != null && _recorder.IsRecording)
-            {
-                MessageBox.Show(UiStrings.T(_settings.Language, "msg.stopBeforeSettings"), "GifRec",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
+            bool isRecording = (_recorder != null && _recorder.IsRecording);
 
             bool overlayWasVisible = false;
             try
             {
-                if (_recordingOverlay != null && !_recordingOverlay.IsDisposed && _recordingOverlay.Visible)
+                // Don't hide overlay while recording (user may want to record settings window)
+                if (!isRecording && _recordingOverlay != null && !_recordingOverlay.IsDisposed && _recordingOverlay.Visible)
                 {
                     overlayWasVisible = true;
                     _recordingOverlay.HideOverlay();
@@ -294,13 +292,29 @@ namespace GifRec
 
                 int fps = _settings.Fps;
                 long pixels = (long)rect.Width * (long)rect.Height;
-                const long warnPixels = 1000000; // ~1000x1000
-                if (pixels >= warnPixels)
+                string fmt = AppSettings.NormalizeOutputFormat(_settings.OutputFormat);
+                bool isGif = fmt == "gif";
+                int scale = _settings.CaptureScalePercent;
+                long scaledPixels = Math.Max(1, (pixels * scale / 100L * scale / 100L));
+                double tempPngMbPerSec = (scaledPixels * 0.6 * fps) / (1024.0 * 1024.0);
+                double tempPngTotalMb = tempPngMbPerSec * Math.Max(1, _settings.MaxDurationSeconds);
+
+                bool warn = false;
+                if (isGif)
+                {
+                    warn = pixels >= 1000000; // ~1000x1000
+                }
+                else
+                {
+                    warn = pixels >= 1000000 || tempPngTotalMb >= 2048 || tempPngMbPerSec >= 150;
+                }
+
+                if (warn)
                 {
                     // Warning dialog needs interaction; close selection overlay before showing dialog.
                     if (ov != null) { ov.Dispose(); ov = null; }
 
-                    using (var dlg = new BigAreaWarningDialog(rect, fps, _settings.Language))
+                    using (var dlg = new BigAreaWarningDialog(rect, fps, _settings.Language, fmt, _settings.MaxDurationSeconds, _settings.CaptureScalePercent))
                     {
                         dlg.ShowDialog();
                         if (dlg.Choice == WarningChoice.Cancel)
@@ -427,7 +441,7 @@ namespace GifRec
                 _recorder = new Recorder(rect, fps, _settings.MaxDurationSeconds, _settings.CaptureScalePercent, _settings.GifColors,
                     _settings.Encoder, _settings.PaletteMode, _settings.Dithering, _settings.CaptureCursor, _settings.ShowClickEffects,
                     _settings.GetClickColor(0), _settings.GetClickColor(1), _settings.GetClickColor(2),
-                    _settings.ShowKeystrokes, _settings.KeystrokePosition);
+                    _settings.ShowKeystrokes, _settings.KeystrokePosition, _settings.OutputFormat);
                 _recorder.RecordingStopped += (s, e) =>
                 {
                     // no-op; handled by stop call
@@ -474,6 +488,7 @@ namespace GifRec
                 try { if (previousSelectionOverlay != null) previousSelectionOverlay.Dispose(); } catch { }
 
                 _recorder.Start();
+                StartAudioCaptureIfNeeded();
                 StopIdleHook();
                 StartRecordingHook();
                 PlayNotify();
@@ -722,6 +737,91 @@ namespace GifRec
             catch { _idleHook = null; }
         }
 
+        private bool ShouldCaptureAudioForCurrentFormat()
+        {
+            string fmt = AppSettings.NormalizeOutputFormat(_settings.OutputFormat);
+            if (fmt == "webm") return _settings.CaptureAudioWebm;
+            if (fmt == "avi") return _settings.CaptureAudioAvi;
+            return false;
+        }
+
+        private void StartAudioCaptureIfNeeded()
+        {
+            StopAudioCapture();
+            _audioCapturePath = null;
+            if (!ShouldCaptureAudioForCurrentFormat()) return;
+
+            string fmt = AppSettings.NormalizeOutputFormat(_settings.OutputFormat);
+            if (fmt != "webm" && fmt != "avi") return;
+
+            string ffmpeg = SettingsForm.ResolveFfmpegPath(_settings.FfmpegPath);
+            if (string.IsNullOrEmpty(ffmpeg) || !File.Exists(ffmpeg)) return;
+
+            try
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "GifRecAudio");
+                Directory.CreateDirectory(dir);
+                _audioCapturePath = Path.Combine(dir, "audio_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".wav");
+
+                // Best-effort system audio capture via WASAPI default device.
+                // If device/capture fails, we still keep video.
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = ffmpeg;
+                psi.Arguments = "-y -hide_banner -loglevel error -f wasapi -i default -ac 2 -ar 44100 -c:a pcm_s16le " + Quote(_audioCapturePath);
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardInput = true;
+                psi.RedirectStandardError = true;
+                psi.RedirectStandardOutput = true;
+
+                _audioCaptureProcess = new System.Diagnostics.Process();
+                _audioCaptureProcess.StartInfo = psi;
+                _audioCaptureProcess.Start();
+                _audioCaptureProcess.BeginErrorReadLine();
+                _audioCaptureProcess.BeginOutputReadLine();
+            }
+            catch
+            {
+                try { StopAudioCapture(); } catch { }
+                _audioCapturePath = null;
+            }
+        }
+
+        private void StopAudioCapture()
+        {
+            try
+            {
+                if (_audioCaptureProcess != null && !_audioCaptureProcess.HasExited)
+                {
+                    try
+                    {
+                        // Ask ffmpeg to finalize file
+                        _audioCaptureProcess.StandardInput.WriteLine("q");
+                        _audioCaptureProcess.StandardInput.Flush();
+                    }
+                    catch { }
+
+                    if (!_audioCaptureProcess.WaitForExit(3000))
+                    {
+                        try { _audioCaptureProcess.Kill(); } catch { }
+                        try { _audioCaptureProcess.WaitForExit(2000); } catch { }
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                try { if (_audioCaptureProcess != null) _audioCaptureProcess.Dispose(); } catch { }
+                _audioCaptureProcess = null;
+            }
+        }
+
+        private static string Quote(string s)
+        {
+            if (s == null) return "\"\"";
+            return "\"" + s.Replace("\"", "\\\"") + "\"";
+        }
+
         private void StopRecordingAndSave()
         {
             if (_recorder == null || !_recorder.IsRecording)
@@ -759,9 +859,52 @@ namespace GifRec
 
                 string outDir = _settings.ResolveOutputFolder();
                 Directory.CreateDirectory(outDir);
-                string fileName = "gif_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".gif";
+                string fmt = AppSettings.NormalizeOutputFormat(_settings.OutputFormat);
+                string ext = AppSettings.OutputFormatExtension(fmt);
+                string fileName = "rec_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ext;
                 string path = Path.Combine(outDir, fileName);
-                rec.SaveGif(path);
+
+                if (fmt == "gif")
+                {
+                    rec.SaveGif(path);
+                }
+                else
+                {
+                    string ffmpeg = SettingsForm.ResolveFfmpegPath(_settings.FfmpegPath);
+                    if (string.IsNullOrEmpty(ffmpeg) || !File.Exists(ffmpeg))
+                    {
+                        StopAudioCapture();
+                        try { if (!string.IsNullOrEmpty(_audioCapturePath) && File.Exists(_audioCapturePath)) File.Delete(_audioCapturePath); } catch { }
+                        _audioCapturePath = null;
+                        try { rec.CleanupDiskFrames(); } catch { }
+                        try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
+                        MessageBox.Show(
+                            "Can't save as " + fmt.ToUpperInvariant() + " because FFmpeg was not found.\n\n" +
+                            "Fix:\n" +
+                            "• Open Settings → Advanced → set FFmpeg path (or click Get FFmpeg...)\n" +
+                            "• Or switch Format back to GIF",
+                            "GifRec - FFmpeg required",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                        return;
+                    }
+
+                    var frames = rec.GetDiskFramePathsCopy();
+                    var times = rec.GetFrameTimesMsCopy();
+                    StopAudioCapture();
+                    string audioPath = _audioCapturePath;
+                    bool hasAudio = (fmt == "webm" || fmt == "avi") && !string.IsNullOrEmpty(audioPath) && File.Exists(audioPath) && new FileInfo(audioPath).Length > 1024;
+                    try
+                    {
+                        VideoExporter.ExportWithFfmpeg(ffmpeg, frames, times, path, fmt, _settings.VideoQuality, _settings.Fps, hasAudio ? audioPath : null);
+                    }
+                    finally
+                    {
+                        try { rec.CleanupDiskFrames(); } catch { }
+                        try { if (!string.IsNullOrEmpty(audioPath) && File.Exists(audioPath)) File.Delete(audioPath); } catch { }
+                        _audioCapturePath = null;
+                    }
+                }
 
                 string savedPath = path;
                 ShowBalloon(UiStrings.T(_settings.Language, "balloon.savedTitle"), path, () =>
@@ -794,6 +937,9 @@ namespace GifRec
             }
 
             StopRecordingHook();
+            StopAudioCapture();
+            try { if (!string.IsNullOrEmpty(_audioCapturePath) && File.Exists(_audioCapturePath)) File.Delete(_audioCapturePath); } catch { }
+            _audioCapturePath = null;
             Recorder rec = _recorder;
             Rectangle finalRect = rec.Bounds;
             _lastFrameRect = finalRect;

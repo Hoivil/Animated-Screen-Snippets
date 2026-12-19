@@ -19,6 +19,9 @@ namespace GifRec
         private readonly List<byte[]> _encodedFrames;
         private readonly List<Bitmap> _bitmapFrames;
         private readonly List<long> _frameTimesMs;
+        private readonly bool _diskFrameMode;
+        private readonly string _diskFrameDir;
+        private readonly List<string> _diskFramePaths;
         private readonly System.Threading.Timer _timer;
         private readonly Stopwatch _sw;
         private readonly int _frameDelayMs;
@@ -121,6 +124,11 @@ namespace GifRec
         }
 
         public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, int gifColors, string encoder, string paletteMode, bool dithering, bool captureCursor, bool showClickEffects, Color clickColorLeft, Color clickColorRight, Color clickColorMiddle, bool showKeystrokes, string keystrokePosition)
+            : this(bounds, fps, maxDurationSeconds, scalePercent, gifColors, encoder, paletteMode, dithering, captureCursor, showClickEffects, clickColorLeft, clickColorRight, clickColorMiddle, showKeystrokes, keystrokePosition, "gif")
+        {
+        }
+
+        public Recorder(Rectangle bounds, int fps, int maxDurationSeconds, int scalePercent, int gifColors, string encoder, string paletteMode, bool dithering, bool captureCursor, bool showClickEffects, Color clickColorLeft, Color clickColorRight, Color clickColorMiddle, bool showKeystrokes, string keystrokePosition, string outputFormat)
         {
             int w = Math.Max(2, bounds.Width);
             int h = Math.Max(2, bounds.Height);
@@ -139,7 +147,16 @@ namespace GifRec
             if (_gifColors != 256 && _gifColors != 128 && _gifColors != 64 && _gifColors != 32 && _gifColors != 16)
                 _gifColors = 256;
 
-            _useGdi = string.Equals(encoder, "GDI", StringComparison.OrdinalIgnoreCase);
+            string fmt = (outputFormat ?? "gif").Trim().ToLowerInvariant();
+            _diskFrameMode = fmt != "gif";
+            _diskFrameDir = null;
+            _useGdi = !_diskFrameMode && string.Equals(encoder, "GDI", StringComparison.OrdinalIgnoreCase);
+            if (_diskFrameMode)
+            {
+                string baseDir = Path.Combine(Path.GetTempPath(), "GifRecFrames");
+                _diskFrameDir = Path.Combine(baseDir, DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + "_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                Directory.CreateDirectory(_diskFrameDir);
+            }
             _paletteMode = string.Equals(paletteMode, "PerFrame", StringComparison.OrdinalIgnoreCase) ? "PerFrame" : "Global";
             _dithering = dithering;
             _captureCursor = captureCursor;
@@ -153,6 +170,7 @@ namespace GifRec
             _encodedFrames = new List<byte[]>();
             _bitmapFrames = new List<Bitmap>();
             _frameTimesMs = new List<long>();
+            _diskFramePaths = new List<string>();
             _sw = new Stopwatch();
             _frameDelayMs = Math.Max(15, 1000 / fps);
             _maxFrames = Math.Max(10, fps * maxDurationSeconds);
@@ -189,7 +207,11 @@ namespace GifRec
                 if (!_recording || _disposed) return;
 
                 bool hitLimit = false;
-                if (_useGdi)
+                if (_diskFrameMode)
+                {
+                    lock (_diskFramePaths) { if (_diskFramePaths.Count >= _maxFrames) hitLimit = true; }
+                }
+                else if (_useGdi)
                 {
                     lock (_bitmapFrames) { if (_bitmapFrames.Count >= _maxFrames) hitLimit = true; }
                 }
@@ -245,7 +267,33 @@ namespace GifRec
                     finalBmp = scaled;
                 }
 
-                if (_useGdi)
+                if (_diskFrameMode)
+                {
+                    try
+                    {
+                        string framePath = Path.Combine(_diskFrameDir, "frame_" + ms.ToString("D8") + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) + ".png");
+                        finalBmp.Save(framePath, ImageFormat.Png);
+                        lock (_diskFramePaths)
+                        {
+                            if (_diskFramePaths.Count < _maxFrames)
+                            {
+                                _diskFramePaths.Add(framePath);
+                                _frameTimesMs.Add(ms);
+                                _frameWidth = finalBmp.Width;
+                                _frameHeight = finalBmp.Height;
+                            }
+                            else
+                            {
+                                try { File.Delete(framePath); } catch { }
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        finalBmp.Dispose();
+                    }
+                }
+                else if (_useGdi)
                 {
                     lock (_bitmapFrames)
                     {
@@ -317,6 +365,40 @@ namespace GifRec
                 _colorBits = colorBits;
                 _paletteColors = paletteColors;
             }
+        }
+
+        public bool IsDiskFrameMode { get { return _diskFrameMode; } }
+
+        public List<string> GetDiskFramePathsCopy()
+        {
+            lock (_diskFramePaths) { return new List<string>(_diskFramePaths); }
+        }
+
+        public List<long> GetFrameTimesMsCopy()
+        {
+            // Capture is stopped before save; copy is safe enough.
+            lock (_diskFramePaths) { return new List<long>(_frameTimesMs); }
+        }
+
+        public int CapturedFrameWidth { get { return _frameWidth; } }
+        public int CapturedFrameHeight { get { return _frameHeight; } }
+
+        public void CleanupDiskFrames()
+        {
+            try
+            {
+                List<string> paths;
+                lock (_diskFramePaths) { paths = new List<string>(_diskFramePaths); _diskFramePaths.Clear(); }
+                foreach (string p in paths)
+                {
+                    try { if (File.Exists(p)) File.Delete(p); } catch { }
+                }
+                if (!string.IsNullOrEmpty(_diskFrameDir))
+                {
+                    try { if (Directory.Exists(_diskFrameDir)) Directory.Delete(_diskFrameDir, true); } catch { }
+                }
+            }
+            catch { }
         }
 
         public void SaveGif(string path)
@@ -1333,6 +1415,7 @@ namespace GifRec
             }
             _gct = null;
             _lookup = null;
+            CleanupDiskFrames();
         }
     }
 }

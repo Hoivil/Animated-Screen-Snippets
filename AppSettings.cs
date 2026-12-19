@@ -26,6 +26,11 @@ namespace GifRec
         public bool ShowClickEffects { get; set; }
         public bool KeepFrameAfterRecording { get; set; }
         public bool AutoStartRecordingAfterSelection { get; set; }
+        public string OutputFormat { get; set; } // gif, webp, avif, webm, avi
+        public string FfmpegPath { get; set; }
+        public string VideoQuality { get; set; } // Low, Medium, High (for non-GIF)
+        public bool CaptureAudioWebm { get; set; }
+        public bool CaptureAudioAvi { get; set; }
         public bool ShowKeystrokes { get; set; }
         public string KeystrokePosition { get; set; } // TopLeft, TopRight, BottomLeft, BottomRight
         public string ClickColorLeft { get; set; }
@@ -54,6 +59,11 @@ namespace GifRec
             ShowClickEffects = false;
             KeepFrameAfterRecording = true;
             AutoStartRecordingAfterSelection = false;
+            OutputFormat = "gif";
+            FfmpegPath = "";
+            VideoQuality = "Medium";
+            CaptureAudioWebm = true;
+            CaptureAudioAvi = true;
             ShowKeystrokes = false;
             KeystrokePosition = "TopLeft";
             ClickColorLeft = "0,255,70";
@@ -160,6 +170,16 @@ namespace GifRec
                         s.KeepFrameAfterRecording = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                     else if (string.Equals(key, "AutoStartRecordingAfterSelection", StringComparison.OrdinalIgnoreCase))
                         s.AutoStartRecordingAfterSelection = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (string.Equals(key, "OutputFormat", StringComparison.OrdinalIgnoreCase))
+                        s.OutputFormat = NormalizeOutputFormat(val);
+                    else if (string.Equals(key, "FfmpegPath", StringComparison.OrdinalIgnoreCase))
+                        s.FfmpegPath = val ?? "";
+                    else if (string.Equals(key, "VideoQuality", StringComparison.OrdinalIgnoreCase))
+                        s.VideoQuality = NormalizeVideoQuality(val);
+                    else if (string.Equals(key, "CaptureAudioWebm", StringComparison.OrdinalIgnoreCase))
+                        s.CaptureAudioWebm = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (string.Equals(key, "CaptureAudioAvi", StringComparison.OrdinalIgnoreCase))
+                        s.CaptureAudioAvi = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                     else if (string.Equals(key, "ShowKeystrokes", StringComparison.OrdinalIgnoreCase))
                         s.ShowKeystrokes = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                     else if (string.Equals(key, "KeystrokePosition", StringComparison.OrdinalIgnoreCase))
@@ -186,6 +206,50 @@ namespace GifRec
             if (button == 1) v = ClickColorRight;
             else if (button == 2) v = ClickColorMiddle;
             return ParseColor(v, button);
+        }
+
+        public static string NormalizeOutputFormat(string value)
+        {
+            string v = (value ?? "gif").Trim().ToLowerInvariant();
+            if (v == "gif" || v == "webp" || v == "avif" || v == "webm" || v == "avi") return v;
+            return "gif";
+        }
+
+        public static string OutputFormatLabel(string value)
+        {
+            switch (NormalizeOutputFormat(value))
+            {
+                case "webp": return "Animated WebP (.webp)";
+                case "avif": return "AVIF (.avif)";
+                case "webm": return "WebM (.webm)";
+                case "avi": return "AVI (.avi)";
+                default: return "GIF (.gif)";
+            }
+        }
+
+        public static string OutputFormatExtension(string value)
+        {
+            switch (NormalizeOutputFormat(value))
+            {
+                case "webp": return ".webp";
+                case "avif": return ".avif";
+                case "webm": return ".webm";
+                case "avi": return ".avi";
+                default: return ".gif";
+            }
+        }
+
+        public static bool IsGifFormat(string value)
+        {
+            return NormalizeOutputFormat(value) == "gif";
+        }
+
+        public static string NormalizeVideoQuality(string value)
+        {
+            string v = (value ?? "Medium").Trim().ToLowerInvariant();
+            if (v == "low") return "Low";
+            if (v == "high") return "High";
+            return "Medium";
         }
 
         public static System.Drawing.Color ParseColor(string value, int button)
@@ -234,6 +298,11 @@ namespace GifRec
                 sb.AppendLine("ShowClickEffects=" + (ShowClickEffects ? "1" : "0"));
                 sb.AppendLine("KeepFrameAfterRecording=" + (KeepFrameAfterRecording ? "1" : "0"));
             sb.AppendLine("AutoStartRecordingAfterSelection=" + (AutoStartRecordingAfterSelection ? "1" : "0"));
+            sb.AppendLine("OutputFormat=" + NormalizeOutputFormat(OutputFormat));
+            sb.AppendLine("FfmpegPath=" + (FfmpegPath ?? ""));
+            sb.AppendLine("VideoQuality=" + NormalizeVideoQuality(VideoQuality));
+            sb.AppendLine("CaptureAudioWebm=" + (CaptureAudioWebm ? "1" : "0"));
+            sb.AppendLine("CaptureAudioAvi=" + (CaptureAudioAvi ? "1" : "0"));
                 sb.AppendLine("ShowKeystrokes=" + (ShowKeystrokes ? "1" : "0"));
                 sb.AppendLine("KeystrokePosition=" + (KeystrokePosition ?? "TopLeft"));
                 sb.AppendLine("ClickColorLeft=" + (ClickColorLeft ?? "0,255,70"));

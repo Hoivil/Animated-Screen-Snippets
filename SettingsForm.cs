@@ -17,6 +17,8 @@ namespace GifRec
         private uint _frameHkKey;
         private ComboBox _presetBox;
         private bool _applyingPreset;
+        private bool _handlingFormatChange;
+        private string _lastFormat = "gif";
         private ComboBox _fpsBox;
         private NumericUpDown _durationBox;
         private ComboBox _soundBox;
@@ -24,6 +26,13 @@ namespace GifRec
         private ComboBox _colorBox;
         private ComboBox _encoderBox;
         private ComboBox _paletteModeBox;
+        private ComboBox _formatBox;
+        private ComboBox _videoQualityBox;
+        private Label _formatHintLabel;
+        private TextBox _ffmpegPathBox;
+        private Label _ffmpegStatusLabel;
+        private Label _lblVideoQuality;
+        private CheckBox _captureAudioBox;
         private CheckBox _ditherBox;
         private CheckBox _captureCursorBox;
         private CheckBox _clickEffectsBox;
@@ -72,6 +81,32 @@ namespace GifRec
             int left = 12;
             int inputLeft = 170;
             int y = 14;
+
+
+            // --- Format (main) ---
+            Label lblFormat = new Label();
+            lblFormat.Text = (_settings.Language == "ru") ? "Формат:" : "Format:";
+            lblFormat.Left = left; lblFormat.Top = y + 3; lblFormat.Width = 150;
+
+            _formatBox = new ComboBox();
+            _formatBox.Left = inputLeft; _formatBox.Top = y; _formatBox.Width = 200;
+            _formatBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _formatBox.Items.Add("GIF (.gif)");
+            _formatBox.Items.Add("Animated WebP (.webp)");
+            _formatBox.Items.Add("AVIF (.avif)");
+            _formatBox.Items.Add("WebM (.webm)");
+            _formatBox.Items.Add("AVI (.avi)");
+            SelectOutputFormat(_settings.OutputFormat);
+            _lastFormat = AppSettings.NormalizeOutputFormat(_settings.OutputFormat);
+
+            _formatHintLabel = new Label();
+            _formatHintLabel.Left = inputLeft + 210; _formatHintLabel.Top = y + 3; _formatHintLabel.Width = 420; _formatHintLabel.Height = 18;
+            _formatHintLabel.ForeColor = Color.DimGray;
+            _formatHintLabel.Text = GetFormatHintText(_settings.OutputFormat);
+            Controls.Add(lblFormat);
+            Controls.Add(_formatBox);
+            Controls.Add(_formatHintLabel);
+            y += 34;
 
             // --- Preset ---
             Label lblPreset = new Label();
@@ -270,6 +305,7 @@ namespace GifRec
             lblOutSection.Font = new Font(Font, FontStyle.Bold);
             y += 24;
 
+
             Label lblSound = new Label();
             lblSound.Text = UiStrings.T(_settings.Language, "settings.sound");
             lblSound.Left = left; lblSound.Top = y + 3; lblSound.Width = 150;
@@ -311,12 +347,35 @@ namespace GifRec
 
             // --- Quality ---
             Label lblQuality = new Label();
+            lblQuality.Name = "lblQuality";
             lblQuality.Text = (_settings.Language == "ru") ? "Качество GIF" : "GIF quality";
             lblQuality.Left = left; lblQuality.Top = y; lblQuality.Width = 200;
             lblQuality.Font = new Font(Font, FontStyle.Bold);
             y += 24;
 
+            _lblVideoQuality = new Label();
+            _lblVideoQuality.Text = (_settings.Language == "ru") ? "Качество видео:" : "Video quality:";
+            _lblVideoQuality.Left = left; _lblVideoQuality.Top = y + 3; _lblVideoQuality.Width = 150;
+
+            _videoQualityBox = new ComboBox();
+            _videoQualityBox.Left = inputLeft; _videoQualityBox.Top = y; _videoQualityBox.Width = 160;
+            _videoQualityBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _videoQualityBox.Items.Add("Low");
+            _videoQualityBox.Items.Add("Medium");
+            _videoQualityBox.Items.Add("High");
+            SelectVideoQuality(_settings.VideoQuality);
+            Controls.Add(_lblVideoQuality);
+            Controls.Add(_videoQualityBox);
+
+            _captureAudioBox = new CheckBox();
+            _captureAudioBox.Text = (_settings.Language == "ru") ? "Записывать звук (системный)" : "Capture audio (system)";
+            _captureAudioBox.Left = inputLeft + 180; _captureAudioBox.Top = y + 1; _captureAudioBox.Width = 220;
+            _captureAudioBox.Checked = true;
+            Controls.Add(_captureAudioBox);
+            y += 30;
+
             Label lblEncoder = new Label();
+            lblEncoder.Name = "lblEncoder";
             lblEncoder.Text = "GIF encoder:";
             lblEncoder.Left = left; lblEncoder.Top = y + 3; lblEncoder.Width = 150;
 
@@ -327,12 +386,14 @@ namespace GifRec
             SelectEncoder(_settings.Encoder);
 
             Label lblEncHint = new Label();
+            lblEncHint.Name = "lblEncHint";
             lblEncHint.Text = "GDI+ = simpler, no palette control.";
             lblEncHint.Left = inputLeft + 170; lblEncHint.Top = y + 3; lblEncHint.Width = 340; lblEncHint.Height = 18;
             lblEncHint.ForeColor = Color.DimGray;
             y += 30;
 
             Label lblPalette = new Label();
+            lblPalette.Name = "lblPalette";
             lblPalette.Text = "Palette mode:";
             lblPalette.Left = left; lblPalette.Top = y + 3; lblPalette.Width = 150;
 
@@ -365,6 +426,8 @@ namespace GifRec
             y += 34;
 
             _encoderBox.SelectedIndexChanged += (s, e) => { UpdateEncoderOptionState(); MarkPresetCustom(); };
+            _formatBox.SelectedIndexChanged += (s, e) => { HandleFormatSelectionChanged(); };
+            UpdateFormatUiState();
             _fpsBox.SelectedIndexChanged += (s, e) => MarkPresetCustom();
             _scaleBox.SelectedIndexChanged += (s, e) => MarkPresetCustom();
             _colorBox.SelectedIndexChanged += (s, e) => MarkPresetCustom();
@@ -645,6 +708,392 @@ namespace GifRec
             _fpsBox.SelectedIndex = 0;
         }
 
+        private void SelectOutputFormat(string fmt)
+        {
+            string f = AppSettings.NormalizeOutputFormat(fmt);
+            switch (f)
+            {
+                case "webp": _formatBox.SelectedIndex = 1; break;
+                case "avif": _formatBox.SelectedIndex = 2; break;
+                case "webm": _formatBox.SelectedIndex = 3; break;
+                case "avi": _formatBox.SelectedIndex = 4; break;
+                default: _formatBox.SelectedIndex = 0; break;
+            }
+        }
+
+        private string ReadOutputFormat()
+        {
+            if (_formatBox == null || _formatBox.SelectedItem == null) return "gif";
+            string s = _formatBox.SelectedItem.ToString();
+            if (s.IndexOf("WebP", StringComparison.OrdinalIgnoreCase) >= 0) return "webp";
+            if (s.IndexOf("AVIF", StringComparison.OrdinalIgnoreCase) >= 0) return "avif";
+            if (s.IndexOf("WebM", StringComparison.OrdinalIgnoreCase) >= 0) return "webm";
+            if (s.IndexOf("AVI", StringComparison.OrdinalIgnoreCase) >= 0) return "avi";
+            return "gif";
+        }
+
+        private string GetFormatHintText(string fmt)
+        {
+            string f = AppSettings.NormalizeOutputFormat(fmt);
+            bool ru = string.Equals(_settings.Language, "ru", StringComparison.OrdinalIgnoreCase);
+            switch (f)
+            {
+                case "gif":
+                    return ru ? "Встроенный GIF-энкодер (без FFmpeg)." : "Built-in GIF encoder (no FFmpeg needed).";
+                case "webp":
+                    return ru ? "Нужен FFmpeg. Хорош для шеринга (loop)." : "Needs FFmpeg. Good for sharing (loop).";
+                case "avif":
+                    return ru ? "Нужен FFmpeg (с поддержкой AVIF). Может быть тяжёлым." : "Needs FFmpeg (with AVIF support). Can be slower/heavier.";
+                case "webm":
+                    return ru ? "Нужен FFmpeg. Видео формат (VP9)." : "Needs FFmpeg. Video format (VP9).";
+                case "avi":
+                    return ru ? "Нужен FFmpeg. Совместимый видео файл." : "Needs FFmpeg. Compatible video file.";
+                default:
+                    return "";
+            }
+        }
+
+        private void SelectVideoQuality(string quality)
+        {
+            string q = AppSettings.NormalizeVideoQuality(quality);
+            if (q == "Low") _videoQualityBox.SelectedIndex = 0;
+            else if (q == "High") _videoQualityBox.SelectedIndex = 2;
+            else _videoQualityBox.SelectedIndex = 1;
+        }
+
+        private string ReadVideoQuality()
+        {
+            if (_videoQualityBox == null || _videoQualityBox.SelectedItem == null) return "Medium";
+            return AppSettings.NormalizeVideoQuality(_videoQualityBox.SelectedItem.ToString());
+        }
+
+        private void HandleFormatSelectionChanged()
+        {
+            if (_handlingFormatChange) return;
+            _handlingFormatChange = true;
+            try
+            {
+                string fmt = ReadOutputFormat();
+                // store audio setting for previous format
+                if (_captureAudioBox != null)
+                {
+                    if (_lastFormat == "webm") _settings.CaptureAudioWebm = _captureAudioBox.Checked;
+                    if (_lastFormat == "avi") _settings.CaptureAudioAvi = _captureAudioBox.Checked;
+                }
+                if (!AppSettings.IsGifFormat(fmt))
+                {
+                    string ffmpeg = ResolveFfmpegPath(_ffmpegPathBox != null ? _ffmpegPathBox.Text : _settings.FfmpegPath);
+                    if (string.IsNullOrEmpty(ffmpeg) || !File.Exists(ffmpeg))
+                    {
+                        var ask = MessageBox.Show(this,
+                            "FFmpeg is required for " + fmt.ToUpperInvariant() + " format.\n\nDo you want to download and install FFmpeg now?",
+                            "GifRec - FFmpeg required",
+                            MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Question);
+
+                        if (ask == DialogResult.Yes)
+                        {
+                            DownloadFfmpegAuto(false);
+                            ffmpeg = ResolveFfmpegPath(_ffmpegPathBox != null ? _ffmpegPathBox.Text : _settings.FfmpegPath);
+                        }
+
+                        if (string.IsNullOrEmpty(ffmpeg) || !File.Exists(ffmpeg))
+                        {
+                            // Do not allow non-GIF selection without ffmpeg
+                            SelectOutputFormat("gif");
+                        }
+                    }
+                }
+
+                UpdateFormatUiState();
+                _lastFormat = ReadOutputFormat();
+            }
+            finally
+            {
+                _handlingFormatChange = false;
+            }
+        }
+
+        private void UpdateFormatUiState()
+        {
+            string fmt = ReadOutputFormat();
+            bool isGif = AppSettings.IsGifFormat(fmt);
+            bool isWebmOrAvi = (fmt == "webm" || fmt == "avi");
+            if (_formatHintLabel != null) _formatHintLabel.Text = GetFormatHintText(fmt);
+
+            if (_lblVideoQuality != null) _lblVideoQuality.Visible = !isGif;
+            if (_videoQualityBox != null) _videoQualityBox.Visible = !isGif;
+            if (_captureAudioBox != null)
+            {
+                _captureAudioBox.Visible = isWebmOrAvi;
+                if (isWebmOrAvi)
+                {
+                    // default on per format
+                    if (fmt == "webm") _captureAudioBox.Checked = _settings.CaptureAudioWebm;
+                    if (fmt == "avi") _captureAudioBox.Checked = _settings.CaptureAudioAvi;
+                }
+            }
+
+            // GIF-only controls
+            if (_encoderBox != null) _encoderBox.Enabled = isGif;
+            if (_paletteModeBox != null) _paletteModeBox.Enabled = isGif;
+            if (_ditherBox != null) _ditherBox.Enabled = isGif;
+            if (_presetBox != null) _presetBox.Enabled = isGif;
+
+            // Also gray out GIF-only labels by name where possible
+            SetControlEnabledByName("lblQuality", isGif);
+            SetControlEnabledByName("lblEncoder", isGif);
+            SetControlEnabledByName("lblPalette", isGif);
+            SetControlEnabledByName("lblEncHint", isGif);
+            SetControlEnabledByName("lblPalHint", isGif);
+
+            if (isGif) UpdateEncoderOptionState();
+        }
+
+        private void SetControlEnabledByName(string name, bool enabled)
+        {
+            try
+            {
+                Control[] found = this.Controls.Find(name, true);
+                for (int i = 0; i < found.Length; i++) found[i].Enabled = enabled;
+            }
+            catch { }
+        }
+
+        private void OpenFfmpegDownload()
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "https://ffmpeg.org/download.html",
+                    UseShellExecute = true
+                });
+            }
+            catch { }
+        }
+
+        private void DownloadFfmpegAuto()
+        {
+            DownloadFfmpegAuto(true);
+        }
+
+        private void DownloadFfmpegAuto(bool confirm)
+        {
+            string targetDir = AppDomain.CurrentDomain.BaseDirectory;
+            string targetExe = Path.Combine(targetDir, "ffmpeg.exe");
+            if (File.Exists(targetExe))
+            {
+                var r = MessageBox.Show(this,
+                    "ffmpeg.exe already exists next to GifRec.\n\nUse it?",
+                    "GifRec", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (r == DialogResult.Yes)
+                {
+                    _ffmpegPathBox.Text = targetExe;
+                    if (_ffmpegStatusLabel != null) _ffmpegStatusLabel.Text = GetFfmpegStatusText(targetExe);
+                    return;
+                }
+            }
+
+            if (confirm)
+            {
+                var ask = MessageBox.Show(this,
+                    "Download FFmpeg now and place ffmpeg.exe next to GifRec?\n\n" +
+                    "Source: gyan.dev (FFmpeg Windows essentials build).\n" +
+                    "This may take a few minutes.",
+                    "GifRec - Download FFmpeg",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+                if (ask != DialogResult.Yes) return;
+            }
+
+            using (Form dlg = new Form())
+            {
+                dlg.Text = "GifRec - Downloading FFmpeg";
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.ClientSize = new Size(460, 120);
+                dlg.MaximizeBox = false;
+                dlg.MinimizeBox = false;
+                dlg.ControlBox = false;
+
+                Label lbl = new Label();
+                lbl.Left = 12; lbl.Top = 14; lbl.Width = 430; lbl.Height = 40;
+                lbl.Text = "Starting download...";
+                dlg.Controls.Add(lbl);
+
+                ProgressBar bar = new ProgressBar();
+                bar.Left = 12; bar.Top = 58; bar.Width = 430; bar.Height = 18;
+                bar.Minimum = 0; bar.Maximum = 100;
+                dlg.Controls.Add(bar);
+
+                System.Net.WebClient wc = new System.Net.WebClient();
+                bool done = false; Exception error = null; string downloadedZip = null;
+                wc.DownloadProgressChanged += (s, e) =>
+                {
+                    try
+                    {
+                        bar.Value = Math.Max(0, Math.Min(100, e.ProgressPercentage));
+                        lbl.Text = "Downloading FFmpeg... " + e.ProgressPercentage + "% (" + (e.BytesReceived / 1024 / 1024) + " MB / " + (e.TotalBytesToReceive / 1024 / 1024) + " MB)";
+                    }
+                    catch { }
+                };
+                wc.DownloadFileCompleted += (s, e) =>
+                {
+                    done = true;
+                    error = e.Error;
+                    if (e.Cancelled) error = new OperationCanceledException("Cancelled.");
+                    try { dlg.Close(); } catch { }
+                };
+
+                string tempZip = Path.Combine(Path.GetTempPath(), "GifRec_ffmpeg_" + Guid.NewGuid().ToString("N") + ".zip");
+                downloadedZip = tempZip;
+                try
+                {
+                    try { System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072; } catch { }
+                    wc.DownloadFileAsync(new Uri("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"), tempZip);
+                    dlg.ShowDialog(this);
+                }
+                finally
+                {
+                    try { wc.Dispose(); } catch { }
+                }
+
+                if (error != null)
+                {
+                    try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
+                    MessageBox.Show(this,
+                        "Could not download FFmpeg automatically.\n\n" + error.Message + "\n\nYou can use 'Get FFmpeg...' page and place ffmpeg.exe next to GifRec.exe.",
+                        "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    OpenFfmpegDownload();
+                    return;
+                }
+
+                // Extract ffmpeg.exe using PowerShell Expand-Archive
+                string extractDir = Path.Combine(Path.GetTempPath(), "GifRec_ffmpeg_extract_" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    Directory.CreateDirectory(extractDir);
+                    RunProcessAndWait("powershell", "-NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -LiteralPath '" + tempZip.Replace("'", "''") + "' -DestinationPath '" + extractDir.Replace("'", "''") + "' -Force\"", 300000);
+
+                    string found = null;
+                    foreach (string f in Directory.GetFiles(extractDir, "ffmpeg.exe", SearchOption.AllDirectories))
+                    {
+                        found = f; break;
+                    }
+                    if (string.IsNullOrEmpty(found) || !File.Exists(found))
+                        throw new FileNotFoundException("ffmpeg.exe was not found inside the downloaded archive.");
+
+                    File.Copy(found, targetExe, true);
+                    _ffmpegPathBox.Text = targetExe;
+                    if (_ffmpegStatusLabel != null) _ffmpegStatusLabel.Text = GetFfmpegStatusText(targetExe);
+                    MessageBox.Show(this, "FFmpeg downloaded and placed next to GifRec:\n" + targetExe, "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this,
+                        "FFmpeg downloaded but could not be installed automatically.\n\n" + ex.Message + "\n\nYou can extract ffmpeg.exe manually and place it next to GifRec.exe.",
+                        "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    OpenFfmpegDownload();
+                }
+                finally
+                {
+                    try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
+                    try { if (Directory.Exists(extractDir)) Directory.Delete(extractDir, true); } catch { }
+                }
+            }
+        }
+
+        private static void RunProcessAndWait(string fileName, string arguments, int timeoutMs)
+        {
+            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo();
+            psi.FileName = fileName;
+            psi.Arguments = arguments;
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi))
+            {
+                if (p == null) throw new InvalidOperationException("Could not start: " + fileName);
+                if (!p.WaitForExit(timeoutMs))
+                {
+                    try { p.Kill(); } catch { }
+                    throw new TimeoutException("Timed out: " + fileName);
+                }
+                if (p.ExitCode != 0)
+                {
+                    string err = "";
+                    try { err = p.StandardError.ReadToEnd(); } catch { }
+                    throw new InvalidOperationException(fileName + " failed. " + err);
+                }
+            }
+        }
+
+        private void BrowseFfmpeg()
+        {
+            try
+            {
+                using (OpenFileDialog dlg = new OpenFileDialog())
+                {
+                    dlg.Title = "Choose ffmpeg.exe";
+                    dlg.Filter = "ffmpeg.exe|ffmpeg.exe|Executables (*.exe)|*.exe|All files (*.*)|*.*";
+                    if (File.Exists(_ffmpegPathBox.Text)) dlg.InitialDirectory = Path.GetDirectoryName(_ffmpegPathBox.Text);
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                    {
+                        _ffmpegPathBox.Text = dlg.FileName;
+                        if (_ffmpegStatusLabel != null) _ffmpegStatusLabel.Text = GetFfmpegStatusText(_ffmpegPathBox.Text);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private static string GetFfmpegStatusText(string path)
+        {
+            string resolved = ResolveFfmpegPath(path);
+            if (!string.IsNullOrEmpty(resolved) && File.Exists(resolved))
+                return "FFmpeg found: " + resolved;
+            if (!string.IsNullOrEmpty((path ?? "").Trim()))
+                return "FFmpeg not found at specified path. Use Browse... or Get FFmpeg...";
+            return "FFmpeg needed for WebP/AVIF/WebM/AVI. Use Get FFmpeg... or set path.";
+        }
+
+        public static string ResolveFfmpegPath(string configuredPath)
+        {
+            string p = (configuredPath ?? "").Trim();
+            if (!string.IsNullOrEmpty(p))
+            {
+                try { if (File.Exists(p)) return Path.GetFullPath(p); } catch { }
+            }
+
+            // Local app folder
+            try
+            {
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                string local = Path.Combine(baseDir, "ffmpeg.exe");
+                if (File.Exists(local)) return local;
+                string tools = Path.Combine(baseDir, "tools", "ffmpeg.exe");
+                if (File.Exists(tools)) return tools;
+            }
+            catch { }
+
+            // PATH
+            try
+            {
+                string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+                foreach (string dir in pathEnv.Split(Path.PathSeparator))
+                {
+                    if (string.IsNullOrWhiteSpace(dir)) continue;
+                    string candidate = Path.Combine(dir.Trim(), "ffmpeg.exe");
+                    if (File.Exists(candidate)) return candidate;
+                }
+            }
+            catch { }
+
+            return null;
+        }
+
         private void SelectSound(string name)
         {
             if (string.IsNullOrEmpty(name)) name = "SoftPop";
@@ -788,7 +1237,7 @@ namespace GifRec
             _advancedPanel.Left = 10;
             _advancedPanel.Top = _showAdvancedBox.Bottom + 6;
             _advancedPanel.Width = 660;
-            _advancedPanel.Height = 64;
+            _advancedPanel.Height = 120;
             _advancedPanel.Visible = false;
             _advancedPanel.BorderStyle = BorderStyle.FixedSingle;
 
@@ -808,8 +1257,47 @@ namespace GifRec
             _autoStartAfterSelectionBox.Width = 420;
             _autoStartAfterSelectionBox.Checked = _settings.AutoStartRecordingAfterSelection;
 
+            Label lblFfmpeg = new Label();
+            lblFfmpeg.Text = "FFmpeg:";
+            lblFfmpeg.Left = 6;
+            lblFfmpeg.Top = 60;
+            lblFfmpeg.Width = 60;
+
+            _ffmpegPathBox = new TextBox();
+            _ffmpegPathBox.Left = 70;
+            _ffmpegPathBox.Top = 57;
+            _ffmpegPathBox.Width = 360;
+            _ffmpegPathBox.Text = _settings.FfmpegPath ?? "";
+
+            Button btnBrowseFfmpeg = new Button();
+            btnBrowseFfmpeg.Text = (_settings.Language == "ru") ? "Обзор..." : "Browse...";
+            btnBrowseFfmpeg.Left = 440;
+            btnBrowseFfmpeg.Top = 56;
+            btnBrowseFfmpeg.Width = 75;
+            btnBrowseFfmpeg.Click += (s, e) => BrowseFfmpeg();
+
+            Button btnGetFfmpeg = new Button();
+            btnGetFfmpeg.Text = (_settings.Language == "ru") ? "Скачать FFmpeg" : "Download FFmpeg";
+            btnGetFfmpeg.Left = 520;
+            btnGetFfmpeg.Top = 56;
+            btnGetFfmpeg.Width = 110;
+            btnGetFfmpeg.Click += (s, e) => DownloadFfmpegAuto();
+
+            _ffmpegStatusLabel = new Label();
+            _ffmpegStatusLabel.Left = 70;
+            _ffmpegStatusLabel.Top = 84;
+            _ffmpegStatusLabel.Width = 560;
+            _ffmpegStatusLabel.Height = 18;
+            _ffmpegStatusLabel.ForeColor = Color.DimGray;
+            _ffmpegStatusLabel.Text = GetFfmpegStatusText(_settings.FfmpegPath);
+
             _advancedPanel.Controls.Add(lbl);
             _advancedPanel.Controls.Add(_autoStartAfterSelectionBox);
+            _advancedPanel.Controls.Add(lblFfmpeg);
+            _advancedPanel.Controls.Add(_ffmpegPathBox);
+            _advancedPanel.Controls.Add(btnBrowseFfmpeg);
+            _advancedPanel.Controls.Add(btnGetFfmpeg);
+            _advancedPanel.Controls.Add(_ffmpegStatusLabel);
             _advancedPanel.MouseDown += (s, e) => { this.ActiveControl = null; };
             lbl.MouseDown += (s, e) => { this.ActiveControl = null; };
             Controls.Add(_advancedPanel);
@@ -1046,6 +1534,11 @@ namespace GifRec
             _settings.Dithering = dithering;
             _settings.CaptureCursor = captureCursor;
             _settings.ShowClickEffects = captureCursor && showClickEffects;
+            _settings.OutputFormat = ReadOutputFormat();
+            _settings.VideoQuality = ReadVideoQuality();
+            _settings.FfmpegPath = _ffmpegPathBox != null ? (_ffmpegPathBox.Text ?? "").Trim() : (_settings.FfmpegPath ?? "");
+            if (_settings.OutputFormat == "webm" && _captureAudioBox != null) _settings.CaptureAudioWebm = _captureAudioBox.Checked;
+            if (_settings.OutputFormat == "avi" && _captureAudioBox != null) _settings.CaptureAudioAvi = _captureAudioBox.Checked;
             _settings.KeepFrameAfterRecording = _keepFrameBox.Checked;
             _settings.AutoStartRecordingAfterSelection = (_autoStartAfterSelectionBox != null && _autoStartAfterSelectionBox.Checked);
             _settings.ShowKeystrokes = _showKeysBox.Checked;

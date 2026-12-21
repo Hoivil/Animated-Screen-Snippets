@@ -12,6 +12,9 @@ namespace GifRec
         public uint HotkeyKey { get; set; }       // Keys value
         public uint FrameHotkeyModifiers { get; set; }
         public uint FrameHotkeyKey { get; set; }
+
+        // Modifier used to drag/move the recording frame (Alt/Ctrl/Shift)
+        public string MoveFrameModifier { get; set; }
         public int Fps { get; set; }
         public int MaxDurationSeconds { get; set; }
         public string NotificationSound { get; set; }
@@ -59,7 +62,7 @@ namespace GifRec
             ShowClickEffects = false;
             KeepFrameAfterRecording = true;
             AutoStartRecordingAfterSelection = false;
-            OutputFormat = "gif";
+            OutputFormat = "webp";
             FfmpegPath = "";
             VideoQuality = "Medium";
             CaptureAudioWebm = true;
@@ -250,6 +253,14 @@ namespace GifRec
             if (v == "low") return "Low";
             if (v == "high") return "High";
             return "Medium";
+        }
+
+        public static string NormalizeMoveFrameModifier(string value)
+        {
+            string v = (value ?? "").Trim().ToLowerInvariant();
+            if (v == "ctrl" || v == "control") return "Ctrl";
+            if (v == "shift") return "Shift";
+            return "Alt";
         }
 
         public static System.Drawing.Color ParseColor(string value, int button)

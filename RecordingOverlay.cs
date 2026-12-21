@@ -32,6 +32,7 @@ namespace GifRec
         private RecordingOverlayMode _mode = RecordingOverlayMode.Recording;
         private string _hotkeyText;
         private string _frameHotkeyText = "Space";
+        private string _moveModifierText = "Alt";
         private readonly string _lang;
 
         public event Action<Rectangle> RecordingAreaMoved;
@@ -176,6 +177,12 @@ namespace GifRec
             try { if (_border != null && !_border.IsDisposed) _border.SetFrameHotkey(modifiers, key); } catch { }
             Invalidate();
         }
+        public void SetMoveModifierText(string text)
+        {
+            _moveModifierText = string.IsNullOrWhiteSpace(text) ? "Alt" : text.Trim();
+            if (IsHandleCreated) Invalidate();
+        }
+
 
         public void SetShowClickEffects(bool enabled)
         {
@@ -450,6 +457,7 @@ namespace GifRec
         private string _moveHintText;
         private string _hotkeyText;
         private string _frameHotkeyText = "Space";
+        private string _moveModifierText = "Alt";
         private uint _frameHotkeyModifiers;
         private uint _frameHotkeyKey = (uint)Keys.Space;
         private readonly string _lang;
@@ -538,6 +546,12 @@ namespace GifRec
             _frameHotkeyText = AppSettings.HotkeyText(_frameHotkeyModifiers, _frameHotkeyKey);
             if (!IsDisposed) Invalidate();
         }
+        public void SetMoveModifierText(string text)
+        {
+            _moveModifierText = string.IsNullOrWhiteSpace(text) ? "Alt" : text.Trim();
+            if (IsHandleCreated) Invalidate();
+        }
+
 
         public void SetMode(RecordingOverlayMode mode)
         {

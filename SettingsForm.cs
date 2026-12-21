@@ -43,9 +43,8 @@ namespace GifRec
         private string _clickColorRight;
         private string _clickColorMiddle;
         private ComboBox _languageBox;
-        private TextBox _outputBox;
-        private Panel _advancedPanel;
-        private CheckBox _showAdvancedBox;
+                private ComboBox _moveModifierBox;
+private TextBox _outputBox;
         private CheckBox _autoStartAfterSelectionBox;
         private Label _heartLabel;
         private Timer _heartTimer;
@@ -75,8 +74,9 @@ namespace GifRec
             ShowInTaskbar = false;
             TopMost = false;
             AutoScroll = true;
-            ClientSize = new Size(740, 640);
-            MinimumSize = new Size(740, 500);
+            BackColor = Color.FromArgb(251, 251, 252);
+            ClientSize = new Size(760, 700);
+            MinimumSize = new Size(740, 520);
 
             int left = 12;
             int inputLeft = 170;
@@ -107,6 +107,40 @@ namespace GifRec
             Controls.Add(_formatBox);
             Controls.Add(_formatHintLabel);
             y += 34;
+
+            Label lblFfmpeg = new Label();
+            lblFfmpeg.Text = "FFmpeg:";
+            lblFfmpeg.Left = left; lblFfmpeg.Top = y + 3; lblFfmpeg.Width = 150;
+
+            _ffmpegPathBox = new TextBox();
+            _ffmpegPathBox.Left = inputLeft; _ffmpegPathBox.Top = y; _ffmpegPathBox.Width = 280;
+            _ffmpegPathBox.Text = _settings.FfmpegPath ?? "";
+
+            Button btnBrowseFfmpeg = new Button();
+            btnBrowseFfmpeg.Text = (_settings.Language == "ru") ? "Обзор..." : "Browse...";
+            btnBrowseFfmpeg.Left = inputLeft + 288; btnBrowseFfmpeg.Top = y - 1; btnBrowseFfmpeg.Width = 75; btnBrowseFfmpeg.Height = 24;
+            btnBrowseFfmpeg.Click += (s, e) => BrowseFfmpeg();
+
+            Button btnGetFfmpeg = new Button();
+            btnGetFfmpeg.Text = (_settings.Language == "ru") ? "Скачать FFmpeg" : "Download FFmpeg";
+            btnGetFfmpeg.Left = inputLeft + 368; btnGetFfmpeg.Top = y - 1; btnGetFfmpeg.Width = 120; btnGetFfmpeg.Height = 24;
+            btnGetFfmpeg.Click += (s, e) => DownloadFfmpegAuto();
+
+            Controls.Add(lblFfmpeg);
+            Controls.Add(_ffmpegPathBox);
+            Controls.Add(btnBrowseFfmpeg);
+            Controls.Add(btnGetFfmpeg);
+            y += 26;
+
+            _ffmpegStatusLabel = new Label();
+            _ffmpegStatusLabel.Left = inputLeft;
+            _ffmpegStatusLabel.Top = y;
+            _ffmpegStatusLabel.Width = 500;
+            _ffmpegStatusLabel.Height = 18;
+            _ffmpegStatusLabel.ForeColor = Color.DimGray;
+            _ffmpegStatusLabel.Text = GetFfmpegStatusText(_settings.FfmpegPath);
+            Controls.Add(_ffmpegStatusLabel);
+            y += 30;
 
             // --- Preset ---
             Label lblPreset = new Label();
@@ -153,7 +187,7 @@ namespace GifRec
             y += 30;
 
             Label lblFrameHotkey = new Label();
-            lblFrameHotkey.Text = (_settings.Language == "ru") ? "Клавиша кадра:" : "Frame hotkey:";
+            lblFrameHotkey.Text = (_settings.Language == "ru") ? "Клавиша рамки:" : "Frame hotkey:";
             lblFrameHotkey.Left = left; lblFrameHotkey.Top = y + 3; lblFrameHotkey.Width = 150;
 
             _frameHotkeyBox = new TextBox();
@@ -163,10 +197,33 @@ namespace GifRec
             _frameHotkeyBox.KeyDown += FrameHotkeyBox_KeyDown;
 
             Label lblFrameHotkeyHint = new Label();
-            lblFrameHotkeyHint.Text = (_settings.Language == "ru") ? "Старт/стоп, когда кадр в фокусе (по умолч.: Space)." : "Record/Stop while frame is focused (default: Space).";
+            lblFrameHotkeyHint.Text = (_settings.Language == "ru") ? "Старт/стоп, когда рамка в фокусе (по умолч.: Space)." : "Start/stop while frame is focused (default: Space).";
             lblFrameHotkeyHint.Left = inputLeft + 236; lblFrameHotkeyHint.Top = y + 3; lblFrameHotkeyHint.Width = 320;
             lblFrameHotkeyHint.ForeColor = Color.DimGray;
-            y += 38;
+            y += 30;
+
+            Label lblMoveMod = new Label();
+            lblMoveMod.Text = (_settings.Language == "ru") ? "Клавиша перемещения:" : "Move frame hold key:";
+            lblMoveMod.Left = left; lblMoveMod.Top = y + 3; lblMoveMod.Width = 150;
+
+            _moveModifierBox = new ComboBox();
+            _moveModifierBox.Left = inputLeft; _moveModifierBox.Top = y; _moveModifierBox.Width = 120;
+            _moveModifierBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _moveModifierBox.Items.Add("Alt");
+            _moveModifierBox.Items.Add("Ctrl");
+            _moveModifierBox.Items.Add("Shift");
+            string mm = AppSettings.NormalizeMoveFrameModifier(_settings.MoveFrameModifier);
+            _moveModifierBox.SelectedIndex = (mm == "Ctrl") ? 1 : (mm == "Shift" ? 2 : 0);
+
+            Label lblMoveModHint = new Label();
+            lblMoveModHint.Text = (_settings.Language == "ru") ? "Удерживай эту клавишу + ЛКМ, чтобы двигать рамку." : "Hold this key + left mouse drag to move frame.";
+            lblMoveModHint.Left = inputLeft + 130; lblMoveModHint.Top = y + 3; lblMoveModHint.Width = 360;
+            lblMoveModHint.ForeColor = Color.DimGray;
+
+            Controls.Add(lblMoveMod);
+            Controls.Add(_moveModifierBox);
+            Controls.Add(lblMoveModHint);
+            y += 36;
 
             // --- Recording ---
             Label lblRec = new Label();
@@ -180,6 +237,15 @@ namespace GifRec
             _keepFrameBox.Left = inputLeft; _keepFrameBox.Top = y; _keepFrameBox.Width = 280;
             _keepFrameBox.Checked = _settings.KeepFrameAfterRecording;
             Controls.Add(_keepFrameBox);
+            y += 28;
+
+            _autoStartAfterSelectionBox = new CheckBox();
+            _autoStartAfterSelectionBox.Text = (_settings.Language == "ru")
+                ? "Сразу начинать запись после выделения рамки"
+                : "Start recording immediately after drawing frame";
+            _autoStartAfterSelectionBox.Left = inputLeft; _autoStartAfterSelectionBox.Top = y; _autoStartAfterSelectionBox.Width = 420;
+            _autoStartAfterSelectionBox.Checked = _settings.AutoStartRecordingAfterSelection;
+            Controls.Add(_autoStartAfterSelectionBox);
             y += 30;
 
             Label lblFps = new Label();
@@ -216,9 +282,10 @@ namespace GifRec
             lblDurHint.Text = UiStrings.T(_settings.Language, "settings.maxTimeHint");
             lblDurHint.Left = inputLeft; lblDurHint.Top = y; lblDurHint.Width = 520; lblDurHint.Height = 18;
             lblDurHint.ForeColor = Color.DimGray;
-            y += 22;
+            y += 28;
 
             Label lblScale = new Label();
+            lblScale.Name = "lblScale";
             lblScale.Text = UiStrings.T(_settings.Language, "settings.scale");
             lblScale.Left = left; lblScale.Top = y + 3; lblScale.Width = 150;
 
@@ -229,7 +296,8 @@ namespace GifRec
             SelectScale(_settings.CaptureScalePercent);
 
             Label lblColor = new Label();
-            lblColor.Text = "Colors:";
+            lblColor.Name = "lblColor";
+            lblColor.Text = (_settings.Language == "ru") ? "Цвета:" : "Colors:";
             lblColor.Left = inputLeft + 115; lblColor.Top = y + 3; lblColor.Width = 45;
 
             _colorBox = new ComboBox();
@@ -237,7 +305,7 @@ namespace GifRec
             _colorBox.DropDownStyle = ComboBoxStyle.DropDownList;
             _colorBox.Items.Add("256 (max)"); _colorBox.Items.Add("128"); _colorBox.Items.Add("64"); _colorBox.Items.Add("32"); _colorBox.Items.Add("16");
             SelectGifColors(_settings.GifColors);
-            y += 30;
+            y += 38;
 
             // --- Mouse & effects ---
             Label lblMouse = new Label();
@@ -296,15 +364,57 @@ namespace GifRec
 
             Controls.Add(lblKeyPos);
             Controls.Add(_keyPosBox);
-            y += 34;
+            y += 40;
 
             // --- Output ---
             Label lblOutSection = new Label();
-            lblOutSection.Text = (_settings.Language == "ru") ? "Сохранение и звук" : "Output & sound";
+            lblOutSection.Text = (_settings.Language == "ru") ? "Сохранение" : "Output";
             lblOutSection.Left = left; lblOutSection.Top = y; lblOutSection.Width = 200;
             lblOutSection.Font = new Font(Font, FontStyle.Bold);
             y += 24;
 
+            Label lblOut = new Label();
+            lblOut.Text = (_settings.Language == "ru") ? "Папка сохранения:" : "Save folder:";
+            lblOut.Left = left; lblOut.Top = y + 3; lblOut.Width = 150;
+
+            _outputBox = new TextBox();
+            _outputBox.Left = inputLeft; _outputBox.Top = y; _outputBox.Width = 320;
+            _outputBox.Text = _settings.ResolveOutputFolder();
+
+            Button btnBrowse = new Button();
+            btnBrowse.Text = UiStrings.T(_settings.Language, "settings.browse");
+            btnBrowse.Left = inputLeft + 328; btnBrowse.Top = y - 1; btnBrowse.Width = 75; btnBrowse.Height = 24;
+            btnBrowse.Click += (s, e) => BrowseOutputFolder();
+
+            Button btnOpenOut = new Button();
+            btnOpenOut.Text = (_settings.Language == "ru") ? "Открыть папку" : "Open folder";
+            btnOpenOut.Left = inputLeft + 406; btnOpenOut.Top = y - 1; btnOpenOut.Width = 90; btnOpenOut.Height = 24;
+            btnOpenOut.Click += (s, e) =>
+            {
+                try
+                {
+                    string pth = (_outputBox != null ? _outputBox.Text : "").Trim();
+                    if (string.IsNullOrEmpty(pth)) pth = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+                    Directory.CreateDirectory(pth);
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = pth, UseShellExecute = true });
+                }
+                catch { }
+            };
+            Controls.Add(btnOpenOut);
+            y += 28;
+
+            Label lblOutHint = new Label();
+            lblOutHint.Text = (_settings.Language == "ru") ? "Все записи сохраняются сюда." : "All recordings are saved here.";
+            lblOutHint.Left = inputLeft; lblOutHint.Top = y; lblOutHint.Width = 500; lblOutHint.Height = 18;
+            lblOutHint.ForeColor = Color.DimGray;
+            y += 30;
+
+            Label lblSoundSection = new Label();
+            lblSoundSection.Text = (_settings.Language == "ru") ? "Уведомления" : "Notifications";
+            lblSoundSection.Left = left; lblSoundSection.Top = y; lblSoundSection.Width = 200;
+            lblSoundSection.Font = new Font(Font, FontStyle.Bold);
+            Controls.Add(lblSoundSection);
+            y += 24;
 
             Label lblSound = new Label();
             lblSound.Text = UiStrings.T(_settings.Language, "settings.sound");
@@ -323,27 +433,8 @@ namespace GifRec
             {
                 try { NotificationSoundPlayer.Play(_soundBox.SelectedItem != null ? _soundBox.SelectedItem.ToString() : "None"); } catch { }
             };
-            y += 32;
+            y += 34;
 
-            Label lblOut = new Label();
-            lblOut.Text = (_settings.Language == "ru") ? "Папка GIF:" : "GIF save folder:";
-            lblOut.Left = left; lblOut.Top = y + 3; lblOut.Width = 150;
-
-            _outputBox = new TextBox();
-            _outputBox.Left = inputLeft; _outputBox.Top = y; _outputBox.Width = 320;
-            _outputBox.Text = _settings.ResolveOutputFolder();
-
-            Button btnBrowse = new Button();
-            btnBrowse.Text = UiStrings.T(_settings.Language, "settings.browse");
-            btnBrowse.Left = inputLeft + 328; btnBrowse.Top = y - 1; btnBrowse.Width = 75; btnBrowse.Height = 24;
-            btnBrowse.Click += (s, e) => BrowseOutputFolder();
-            y += 28;
-
-            Label lblOutHint = new Label();
-            lblOutHint.Text = (_settings.Language == "ru") ? "Все записи сохраняются сюда." : "All recordings are saved here.";
-            lblOutHint.Left = inputLeft; lblOutHint.Top = y; lblOutHint.Width = 500; lblOutHint.Height = 18;
-            lblOutHint.ForeColor = Color.DimGray;
-            y += 30;
 
             // --- Quality ---
             Label lblQuality = new Label();
@@ -434,46 +525,44 @@ namespace GifRec
             _paletteModeBox.SelectedIndexChanged += (s, e) => MarkPresetCustom();
             _ditherBox.CheckedChanged += (s, e) => MarkPresetCustom();
 
-            _showAdvancedBox = new CheckBox();
-            _showAdvancedBox.Text = (_settings.Language == "ru") ? "Дополнительные настройки" : "Advanced settings";
-            _showAdvancedBox.Left = inputLeft; _showAdvancedBox.Top = y; _showAdvancedBox.Width = 180;
-            _showAdvancedBox.Checked = false;
-            _showAdvancedBox.CheckedChanged += (s, e) => {
-                _advancedPanel.Visible = _showAdvancedBox.Checked;
-                int needed = (_showAdvancedBox.Checked ? _advancedPanel.Bottom : _showAdvancedBox.Bottom) + 70;
-                this.AutoScrollMinSize = new Size(700, needed);
-                if (_showAdvancedBox.Checked && this.ClientSize.Height < needed + 10)
-                    this.ClientSize = new Size(this.ClientSize.Width, Math.Min(needed + 10, 760));
-            };
-            y += 28;
 
             _status = new Label();
             _status.Left = left; _status.Top = y; _status.Width = 520; _status.Height = 20;
             _status.ForeColor = Color.Firebrick;
 
             int formBottom = y + 70;
-            int desiredHeight = Math.Max(560, formBottom + 90);
+            int desiredHeight = Math.Max(620, formBottom + 90);
             int maxHeight = Screen.PrimaryScreen.WorkingArea.Height - 60;
-            if (maxHeight < 500) maxHeight = 500;
-            ClientSize = new Size(740, Math.Min(desiredHeight, maxHeight));
+            if (maxHeight < 560) maxHeight = 560;
+            ClientSize = new Size(760, Math.Min(desiredHeight, maxHeight));
 
-            int btnTop = Math.Max(520, ClientSize.Height - 50);
+            int btnTop = Math.Max(formBottom, ClientSize.Height - 52);
             _btnSave = new Button();
             _btnSave.Text = UiStrings.T(_settings.Language, "settings.save");
             _btnSave.Left = 500;
             _btnSave.Top = btnTop;
-            _btnSave.Width = 85;
-            _btnSave.Height = 30;
+            _btnSave.Width = 90;
+            _btnSave.Height = 32;
+            _btnSave.Font = new Font(_btnSave.Font, FontStyle.Bold);
+            _btnSave.FlatStyle = FlatStyle.Flat;
+            _btnSave.BackColor = Color.FromArgb(45, 52, 64);
+            _btnSave.ForeColor = Color.White;
+            _btnSave.FlatAppearance.BorderSize = 0;
+            _btnSave.Cursor = Cursors.Hand;
             _btnSave.Click += (s, e) => SaveSettings();
 
             _btnCancel = new Button();
             _btnCancel.Text = UiStrings.T(_settings.Language, "settings.cancel");
-            _btnCancel.Left = 595;
+            _btnCancel.Left = 598;
             _btnCancel.Top = btnTop;
-            _btnCancel.Width = 85;
-            _btnCancel.Height = 30;
+            _btnCancel.Width = 90;
+            _btnCancel.Height = 32;
+            _btnCancel.FlatStyle = FlatStyle.Flat;
+            _btnCancel.BackColor = Color.White;
+            _btnCancel.ForeColor = Color.FromArgb(50, 50, 50);
+            _btnCancel.FlatAppearance.BorderColor = Color.FromArgb(210, 210, 210);
+            _btnCancel.Cursor = Cursors.Hand;
             _btnCancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
-
             _status.Top = btnTop - 24;
             this.AutoScrollMinSize = new Size(700, btnTop + 50);
 
@@ -518,7 +607,6 @@ namespace GifRec
             Controls.Add(_outputBox);
             Controls.Add(btnBrowse);
             Controls.Add(lblOutHint);
-            Controls.Add(_showAdvancedBox);
             Controls.Add(_status);
             Controls.Add(_btnSave);
             Controls.Add(_btnCancel);
@@ -538,8 +626,8 @@ namespace GifRec
             AcceptButton = _btnSave;
             CancelButton = _btnCancel;
 
-            BuildAdvancedPanel();
             UpdateEncoderOptionState();
+            UpdateFormatUiState();
             KeyPreview = true;
             KeyPress += SettingsForm_KeyPress;
             this.MouseDown += (s, e) => { this.ActiveControl = null; };
@@ -839,13 +927,28 @@ namespace GifRec
             if (_paletteModeBox != null) _paletteModeBox.Enabled = isGif;
             if (_ditherBox != null) _ditherBox.Enabled = isGif;
             if (_presetBox != null) _presetBox.Enabled = isGif;
+            if (_colorBox != null) _colorBox.Enabled = isGif;
 
-            // Also gray out GIF-only labels by name where possible
-            SetControlEnabledByName("lblQuality", isGif);
+            // Labels / section
+            SetControlEnabledByName("lblQuality", true);
             SetControlEnabledByName("lblEncoder", isGif);
             SetControlEnabledByName("lblPalette", isGif);
             SetControlEnabledByName("lblEncHint", isGif);
             SetControlEnabledByName("lblPalHint", isGif);
+            SetControlEnabledByName("lblColor", isGif);
+            SetControlEnabledByName("lblScale", true);
+
+            // Keep section title clear for selected format
+            try {
+                Control[] q = this.Controls.Find("lblQuality", true);
+                if (q.Length > 0 && q[0] is Label)
+                {
+                    string fmtName = AppSettings.OutputFormatLabel(fmt);
+                    ((Label)q[0]).Text = isGif
+                        ? ((_settings.Language == "ru") ? "Качество GIF" : "GIF quality")
+                        : ((_settings.Language == "ru") ? ("Качество (" + fmtName + ")") : ("Quality (" + fmtName + ")"));
+                }
+            } catch { }
 
             if (isGif) UpdateEncoderOptionState();
         }
@@ -1230,79 +1333,6 @@ namespace GifRec
             _frameHotkeyBox.Text = AppSettings.HotkeyText(_frameHkModifiers, _frameHkKey);
             _status.Text = "";
         }
-
-        private void BuildAdvancedPanel()
-        {
-            _advancedPanel = new Panel();
-            _advancedPanel.Left = 10;
-            _advancedPanel.Top = _showAdvancedBox.Bottom + 6;
-            _advancedPanel.Width = 660;
-            _advancedPanel.Height = 120;
-            _advancedPanel.Visible = false;
-            _advancedPanel.BorderStyle = BorderStyle.FixedSingle;
-
-            Label lbl = new Label();
-            lbl.Text = UiStrings.T(_settings.Language, "settings.advanced");
-            lbl.Left = 6;
-            lbl.Top = 4;
-            lbl.Width = 100;
-            lbl.Font = new Font("Segoe UI", 9, FontStyle.Bold);
-
-            _autoStartAfterSelectionBox = new CheckBox();
-            _autoStartAfterSelectionBox.Text = (_settings.Language == "ru")
-                ? "Сразу начинать запись после выделения рамки"
-                : "Start recording immediately after drawing frame";
-            _autoStartAfterSelectionBox.Left = 6;
-            _autoStartAfterSelectionBox.Top = 30;
-            _autoStartAfterSelectionBox.Width = 420;
-            _autoStartAfterSelectionBox.Checked = _settings.AutoStartRecordingAfterSelection;
-
-            Label lblFfmpeg = new Label();
-            lblFfmpeg.Text = "FFmpeg:";
-            lblFfmpeg.Left = 6;
-            lblFfmpeg.Top = 60;
-            lblFfmpeg.Width = 60;
-
-            _ffmpegPathBox = new TextBox();
-            _ffmpegPathBox.Left = 70;
-            _ffmpegPathBox.Top = 57;
-            _ffmpegPathBox.Width = 360;
-            _ffmpegPathBox.Text = _settings.FfmpegPath ?? "";
-
-            Button btnBrowseFfmpeg = new Button();
-            btnBrowseFfmpeg.Text = (_settings.Language == "ru") ? "Обзор..." : "Browse...";
-            btnBrowseFfmpeg.Left = 440;
-            btnBrowseFfmpeg.Top = 56;
-            btnBrowseFfmpeg.Width = 75;
-            btnBrowseFfmpeg.Click += (s, e) => BrowseFfmpeg();
-
-            Button btnGetFfmpeg = new Button();
-            btnGetFfmpeg.Text = (_settings.Language == "ru") ? "Скачать FFmpeg" : "Download FFmpeg";
-            btnGetFfmpeg.Left = 520;
-            btnGetFfmpeg.Top = 56;
-            btnGetFfmpeg.Width = 110;
-            btnGetFfmpeg.Click += (s, e) => DownloadFfmpegAuto();
-
-            _ffmpegStatusLabel = new Label();
-            _ffmpegStatusLabel.Left = 70;
-            _ffmpegStatusLabel.Top = 84;
-            _ffmpegStatusLabel.Width = 560;
-            _ffmpegStatusLabel.Height = 18;
-            _ffmpegStatusLabel.ForeColor = Color.DimGray;
-            _ffmpegStatusLabel.Text = GetFfmpegStatusText(_settings.FfmpegPath);
-
-            _advancedPanel.Controls.Add(lbl);
-            _advancedPanel.Controls.Add(_autoStartAfterSelectionBox);
-            _advancedPanel.Controls.Add(lblFfmpeg);
-            _advancedPanel.Controls.Add(_ffmpegPathBox);
-            _advancedPanel.Controls.Add(btnBrowseFfmpeg);
-            _advancedPanel.Controls.Add(btnGetFfmpeg);
-            _advancedPanel.Controls.Add(_ffmpegStatusLabel);
-            _advancedPanel.MouseDown += (s, e) => { this.ActiveControl = null; };
-            lbl.MouseDown += (s, e) => { this.ActiveControl = null; };
-            Controls.Add(_advancedPanel);
-        }
-
         private void SettingsForm_KeyPress(object sender, KeyPressEventArgs e)
         {
             try
@@ -1390,28 +1420,6 @@ namespace GifRec
                 _heartTimer.Start();
             }
             catch { }
-        }
-
-        private void ToggleAdvancedPanel(bool show)
-        {
-            if (_advancedPanel == null) return;
-            _advancedPanel.Visible = show;
-
-            if (show)
-            {
-                _advancedPanel.Top = 580;
-                _status.Top = 690;
-                if (_btnSave != null) _btnSave.Top = 715;
-                if (_btnCancel != null) _btnCancel.Top = 715;
-                this.ClientSize = new Size(540, 715);
-            }
-            else
-            {
-                _status.Top = 585;
-                if (_btnSave != null) _btnSave.Top = 610;
-                if (_btnCancel != null) _btnCancel.Top = 610;
-                this.ClientSize = new Size(540, 610);
-            }
         }
 
 
@@ -1522,6 +1530,7 @@ namespace GifRec
             _settings.HotkeyKey = _hkKey;
             _settings.FrameHotkeyModifiers = _frameHkModifiers;
             _settings.FrameHotkeyKey = _frameHkKey;
+            _settings.MoveFrameModifier = _moveModifierBox != null && _moveModifierBox.SelectedItem != null ? _moveModifierBox.SelectedItem.ToString() : AppSettings.NormalizeMoveFrameModifier(_settings.MoveFrameModifier);
             _settings.Fps = fps;
             _settings.MaxDurationSeconds = maxDur;
             _settings.NotificationSound = sound;

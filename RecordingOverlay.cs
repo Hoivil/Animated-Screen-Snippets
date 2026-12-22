@@ -115,6 +115,12 @@ namespace GifRec
 
         [DllImport("user32.dll")]
         private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOACTIVATE = 0x0010;
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -325,6 +331,11 @@ namespace GifRec
 
         private const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
         [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+        private static readonly IntPtr HWND_TOPMOST2 = new IntPtr(-1);
+        private const uint SWP_NOMOVE2 = 0x0002;
+        private const uint SWP_NOSIZE2 = 0x0001;
+        private const uint SWP_NOACTIVATE2 = 0x0010;
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
@@ -521,6 +532,7 @@ namespace GifRec
             {
                 _animTick++;
                 if (_animTick % 8 == 0) _blinkOn = !_blinkOn; // blink ~480ms
+                if (_animTick % 8 == 0) { try { TopMost = true; SetWindowPos(this.Handle, HWND_TOPMOST2, 0, 0, 0, 0, SWP_NOMOVE2 | SWP_NOSIZE2 | SWP_NOACTIVATE2); } catch { } }
                 if (!IsDisposed) Invalidate();
             };
 
@@ -875,6 +887,11 @@ namespace GifRec
 
         private const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
         [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+        private static readonly IntPtr HWND_TOPMOST2 = new IntPtr(-1);
+        private const uint SWP_NOMOVE2 = 0x0002;
+        private const uint SWP_NOSIZE2 = 0x0001;
+        private const uint SWP_NOACTIVATE2 = 0x0010;
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);

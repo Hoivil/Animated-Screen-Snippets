@@ -449,6 +449,28 @@ namespace GifRec
             try
             {
                 if (rect.Width < 2 || rect.Height < 2) return;
+
+                // Preflight: non-GIF formats require FFmpeg (check before recording so user doesn't lose the take)
+                try
+                {
+                    string fmt = AppSettings.NormalizeOutputFormat(_settings.OutputFormat);
+                    if (!AppSettings.IsGifFormat(fmt))
+                    {
+                        string ffmpeg = SettingsForm.ResolveFfmpegPath(_settings.FfmpegPath);
+                        if (string.IsNullOrEmpty(ffmpeg) || !System.IO.File.Exists(ffmpeg))
+                        {
+                            MessageBox.Show(
+                                "FFmpeg is required for " + AppSettings.OutputFormatLabel(fmt) + " export, but it was not found.\n\n" +
+                                "Open Settings and use Download FFmpeg (or set FFmpeg path), then try again.\n\n" +
+                                "Tip: GIF works without FFmpeg.",
+                                "GifRec - FFmpeg not found",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Warning);
+                            return;
+                        }
+                    }
+                }
+                catch { }
                 _lastFrameRect = rect;
                 _recorder = new Recorder(rect, fps, _settings.MaxDurationSeconds, _settings.CaptureScalePercent, _settings.GifColors,
                     _settings.Encoder, _settings.PaletteMode, _settings.Dithering, _settings.CaptureCursor, _settings.ShowClickEffects,

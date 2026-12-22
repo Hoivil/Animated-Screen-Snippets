@@ -1,0 +1,185 @@
+MARKETING BRAINSTORM (GifRec)
+=============================
+
+Participants:
+- "Lena"  = Psychologist + Advertising/Positioning expert
+- "Maks"  = Professional coder + network/distribution/systems guy
+
+Goal:
+Make GifRec's value obvious in 5 seconds and find realistic ways to earn money without ruining trust.
+
+------------------------------------------------------------
+Lena: Let's start with the real problem. People saw a demo and said "the point is unclear".
+      That means the product works, but the story is weak.
+
+Maks: Agreed. Technically it's solid: select area -> record -> get shareable file.
+      But users compare it to OBS/ShareX and think "why another recorder?"
+
+Lena: So we don't sell "screen recorder". We sell "fast shareable proof".
+      The emotional job: "I need to show this quickly, without friction."
+
+Maks: Yes. The niche is short clips/snippets, not long videos.
+      OBS = studio. GifRec = pocket knife.
+
+------------------------------------------------------------
+POSITIONING (core message)
+------------------------------------------------------------
+Lena: One sentence. No features dump.
+
+      Main pitch:
+      "GifRec captures a small part of your screen and turns it into a lightweight clip you can share instantly."
+
+      Shorter tagline options:
+      1) "Show it. Don't explain it."
+      2) "Screen snippets, ready to share."
+      3) "Record a moment, not a meeting."
+      4) "Tiny clips for bugs, demos, and memes."
+
+Maks: I like 2 and 4. 2 is clean/product. 4 has personality.
+      For README/store page: use 2 as headline, 4 as subtext.
+
+      Also name issue: "GifRec" sounds GIF-only, but app supports WebP/WebM/AVI/AVIF.
+      Renaming is costly (brand/links), so keep name but clarify:
+      "GifRec — quick screen clip recorder (GIF/WebP/WebM/...)"
+
+Lena: Exactly. Don't confuse. Keep familiar name, widen meaning in subtitle.
+
+------------------------------------------------------------
+TARGET USERS (who actually gets it)
+------------------------------------------------------------
+Maks:
+- developers/testers: bug repros for GitHub/Jira
+- designers/product folks: quick UI behavior demos
+- support people: "here's what I see" clips
+- Telegram/Discord users: quick reaction/how-to snippets
+- indie makers: README/demo snippets for projects
+
+Lena:
+Psychologically, they all want the same thing: reduce effort and social friction.
+"Don't make me type a paragraph" / "Don't make me record a 2-minute video".
+
+Maks:
+And they care about file size + speed + no setup.
+WebP default is smart for that.
+
+------------------------------------------------------------
+PRESENTATION / DEMO STRATEGY
+------------------------------------------------------------
+Lena: The demo must answer 3 questions in 10 seconds:
+      1. What is it? (small area capture)
+      2. Why use it? (fast shareable result)
+      3. When? (bug/demo/chat)
+
+Maks: Demo script (15 sec):
+- show a YouTube/UI bug
+- press hotkey, select area
+- record 3-5 sec
+- save
+- show resulting WebP/GIF in folder/chat
+
+Lena: Add a caption in the demo video:
+      "Need to show a bug? Record 5 seconds. Send."
+      People understand use-cases, not tools.
+
+Maks: Distribution channels that fit:
+- GitHub repo + good README GIF/WebP demos
+- Reddit: r/software, r/windows, r/Productivity, r/webdev (use-case posts, not ads)
+- Hacker News "Show HN" (if polished)
+- Telegram/Discord communities
+- short vertical video: "I made a tiny app for quick bug clips"
+
+Lena: Tone matters. Don't say "revolutionary". Say "small tool that saves me time".
+      Authenticity converts better for utility apps.
+
+------------------------------------------------------------
+README (how it should look)
+------------------------------------------------------------
+Maks: Structure:
+1. Name + one-line pitch
+2. 1 demo animation (WebP/GIF) right under it
+3. "Why GifRec" (3 bullets)
+4. "Use cases" (bug repro, tutorial snippet, chat share)
+5. Quick start (3 steps)
+6. Formats (GIF/WebP/AVIF/WebM/AVI) + FFmpeg note
+7. Settings highlights
+8. Portable download / build from source
+9. License/support
+
+Lena: Add human copy:
+- "For moments too small for a full screen recording."
+- "Made for quick sharing, not long editing."
+
+Maks: Also add a tiny comparison table:
+OBS/ShareX = powerful, heavier workflow
+GifRec = select area -> 5 sec -> share
+
+Lena: Yes. Comparison reduces confusion instantly.
+
+------------------------------------------------------------
+MONETIZATION (realistic, no dark patterns)
+------------------------------------------------------------
+Lena: Trust first. This kind of utility app loses users if paywalled badly.
+      Best model: free core + optional support.
+
+Maks: Monetization options (low-risk):
+1. "Support development" (Boosty/Ko-fi/Patreon/crypto) link in tray/settings/README
+2. GitHub Sponsors
+3. Pro version later (only if real value): custom watermark removal? no, bad.
+   Better Pro ideas: cloud share link, team presets, advanced editor, branding templates.
+4. Windows Store paid convenience version (optional)
+
+Lena: Best now: donation/support + visibility. Don't overcomplicate.
+      Add a friendly line: "If GifRec saved you time, you can support development."
+      No guilt, no popups.
+
+Maks: Also "some coins" realistically comes from distribution first.
+      1000 happy users -> a few supporters. 10 users -> nothing.
+      So first goal: clarity + downloads + trust.
+
+------------------------------------------------------------
+PRODUCT TWEAKS THAT HELP MARKETING
+------------------------------------------------------------
+Maks:
+- Add "Copy to clipboard" after save (huge for sharing)
+- Add "Open file" / "Open folder" notification actions (already partly there)
+- Show file size after save
+- Presets: "Bug report", "Chat clip", "High quality"
+- Maybe auto-name with app/window title/date
+
+Lena:
+- Microcopy should speak outcomes: "Ready to share", "Small file", "Quick clip"
+- Avoid technical jargon in default UI
+
+Maks:
+- Also keep "portable .exe" angle. People love no-install tools.
+
+------------------------------------------------------------
+BEST SOLUTION (what we do now)
+------------------------------------------------------------
+Lena + Maks agree:
+
+1. Positioning:
+   "GifRec = quick screen snippets you can share instantly."
+
+2. README first:
+   Add demo + 3-bullet "why" + use cases + FFmpeg note.
+
+3. UI/menu:
+   Group settings into collapsible sections (collapsed by default) so app feels simple, not overloaded.
+
+4. Monetization:
+   Add a non-intrusive "Support" link later (after README/site/link is ready). No paywall.
+
+5. Growth:
+   Post 2-3 short demos showing real use cases (bug repro, Discord clip, mini tutorial).
+
+------------------------------------------------------------
+NAME / SLOGAN CANDIDATES
+------------------------------------------------------------
+- GifRec — screen snippets, ready to share
+- GifRec — capture the moment, send the proof
+- GifRec — tiny screen clips, zero fuss
+- GifRec — quick clips for bugs and demos
+
+Favorite:
+"GifRec — quick screen clips you can share instantly."

@@ -7,6 +7,55 @@ namespace GifRec
 {
     internal sealed class SettingsForm : Form
     {
+        private class UiSection { public string Title; public Panel Body; public Button Header; public bool Expanded; }
+        private System.Collections.Generic.List<UiSection> _sections = new System.Collections.Generic.List<UiSection>();
+        private Panel _sectionsHost;
+
+        private UiSection MakeSection(string title, bool expanded, int bodyHeight)
+        {
+            UiSection sec = new UiSection();
+            sec.Title = title;
+            sec.Expanded = expanded;
+            Button h = new Button();
+            h.Height = 28;
+            h.TextAlign = ContentAlignment.MiddleLeft;
+            h.FlatStyle = FlatStyle.Flat;
+            h.FlatAppearance.BorderSize = 0;
+            h.BackColor = Color.FromArgb(242,242,244);
+            h.Font = new Font(Font, FontStyle.Bold);
+            h.Text = (expanded ? "v  " : ">  ") + title;
+            h.Click += (s,e) => { sec.Expanded = !sec.Expanded; h.Text = (sec.Expanded ? "v  " : ">  ") + sec.Title; sec.Body.Visible = sec.Expanded; LayoutSections(); };
+            Panel body = new Panel();
+            body.Height = bodyHeight;
+            body.Visible = expanded;
+            body.BackColor = this.BackColor;
+            sec.Header = h; sec.Body = body;
+            _sections.Add(sec);
+            _sectionsHost.Controls.Add(h);
+            _sectionsHost.Controls.Add(body);
+            return sec;
+        }
+
+        private void LayoutSections()
+        {
+            if (_sectionsHost == null) return;
+            int y = 0;
+            int w = Math.Max(200, _sectionsHost.ClientSize.Width - 8);
+            for (int i=0;i<_sections.Count;i++)
+            {
+                UiSection sec=_sections[i];
+                sec.Header.Left=0; sec.Header.Top=y; sec.Header.Width=w; y += sec.Header.Height + 2;
+                sec.Body.Left=0; sec.Body.Top=y; sec.Body.Width=w;
+                if (sec.Expanded) { sec.Body.Visible=true; y += sec.Body.Height + 8; } else { sec.Body.Visible=false; }
+            }
+            _sectionsHost.Height = y + 8;
+            int baseY = _sectionsHost.Top + _sectionsHost.Height + 8;
+            if (_status != null) _status.Top = baseY;
+            if (_btnSave != null) _btnSave.Top = baseY + 26;
+            if (_btnCancel != null) _btnCancel.Top = baseY + 26;
+            this.AutoScrollMinSize = new Size(700, baseY + 90);
+        }
+
         private readonly AppSettings _settings;
         private uint _hkModifiers;
         private uint _hkKey;
@@ -81,6 +130,14 @@ private TextBox _outputBox;
             int left = 12;
             int inputLeft = 170;
             int y = 14;
+
+            _sectionsHost = new Panel();
+            _sectionsHost.Left = 10;
+            _sectionsHost.Top = 10;
+            _sectionsHost.Width = this.ClientSize.Width - 28;
+            _sectionsHost.Height = 600;
+            _sectionsHost.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            this.Controls.Add(_sectionsHost);
 
 
             // --- Format (main) ---
@@ -629,6 +686,7 @@ private TextBox _outputBox;
             UpdateEncoderOptionState();
             UpdateFormatUiState();
             KeyPreview = true;
+            SetupCollapsibleSections();
             KeyPress += SettingsForm_KeyPress;
             this.MouseDown += (s, e) => { this.ActiveControl = null; };
 
@@ -692,6 +750,218 @@ private TextBox _outputBox;
                 f.ShowDialog(this);
             }
         }
+        private void SetupCollapsibleSections()
+        {
+            try
+            {
+                if (_sectionsHost == null) return;
+
+                UiSection secFormat = MakeSection((_settings.Language=="ru"?"Формат и FFmpeg":"Format & FFmpeg"), false, 120);
+                UiSection secHotkeys = MakeSection((_settings.Language=="ru"?"Горячие клавиши":"Hotkeys"), false, 150);
+                UiSection secRecording = MakeSection((_settings.Language=="ru"?"Запись":"Recording"), false, 160);
+                UiSection secMouse = MakeSection((_settings.Language=="ru"?"Мышь и клавиши":"Mouse & keys"), false, 160);
+                UiSection secOutput = MakeSection((_settings.Language=="ru"?"Сохранение и уведомления":"Output & notifications"), false, 180);
+                UiSection secQuality = MakeSection((_settings.Language=="ru"?"Качество":"Quality"), false, 230);
+
+                System.Collections.Generic.Dictionary<Control, Point> orig = new System.Collections.Generic.Dictionary<Control, Point>();
+                foreach (Control c in GetAllControls(this)) { try { orig[c] = new Point(c.Left, c.Top); } catch {} }
+
+                System.Func<Control, Control> FindLabelFor = (ctrl) => {
+                    if (ctrl == null || !orig.ContainsKey(ctrl)) return null;
+                    Point p0 = orig[ctrl];
+                    Control best = null; int bestDist = 999999;
+                    foreach (Control c in GetAllControls(this))
+                    {
+                        if (!(c is Label)) continue;
+                        if (c == ctrl) continue;
+                        if (!orig.ContainsKey(c)) continue;
+                        Point p = orig[c];
+                        int dy = Math.Abs(p.Y - p0.Y);
+                        int dx = p0.X - p.X;
+                        if (dy <= 8 && dx >= -40 && dx < 600)
+                        {
+                            int dist = dy * 50 + Math.Abs(dx);
+                            if (dist < bestDist) { bestDist = dist; best = c; }
+                        }
+                    }
+                    return best;
+                };
+
+                System.Action<UiSection, Control, int> Place = (sec, c, top) => {
+                    if (sec==null || c==null) return;
+                    try { if (c.Parent != null) c.Parent.Controls.Remove(c); } catch {}
+                    c.Left = Math.Max(2, c.Left - 10);
+                    c.Top = top;
+                    sec.Body.Controls.Add(c);
+                    int need = c.Top + c.Height + 8;
+                    if (need > sec.Body.Height) sec.Body.Height = need;
+                };
+
+                System.Action<UiSection, Control, int> PlaceRow = (sec, field, top) => {
+                    if (sec==null || field==null) return;
+                    Control lbl = FindLabelFor(field);
+                    if (lbl != null) Place(sec, lbl, top+3);
+                    Place(sec, field, top);
+                    // also move a hint label on the same row to the right of field (if any)
+                    if (orig.ContainsKey(field))
+                    {
+                        Point p0 = orig[field];
+                        foreach (Control c in GetAllControls(this))
+                        {
+                            if (!(c is Label)) continue;
+                            if (c == lbl) continue;
+                            if (!orig.ContainsKey(c)) continue;
+                            Point p = orig[c];
+                            int dy = Math.Abs(p.Y - p0.Y);
+                            if (dy <= 8 && p.X > p0.X + 20)
+                            {
+                                Place(sec, c, top+3);
+                            }
+                        }
+                    }
+                };
+
+                // Format
+                int t = 8;
+                PlaceRow(secFormat, _formatBox, t); t+=30;
+                PlaceRow(secFormat, _ffmpegPathBox, t);
+                // ffmpeg buttons (pick browse closest to ffmpeg box)
+                Control ffBrowse = null, outBrowse = null;
+                foreach (Control c in GetAllControls(this)) {
+                    if (c is Button) {
+                        string bt = c.Text ?? "";
+                        if (bt.StartsWith("Browse", StringComparison.OrdinalIgnoreCase) || bt.StartsWith("Обзор", StringComparison.OrdinalIgnoreCase)) {
+                            if (orig.ContainsKey(c) && _outputBox!=null && orig.ContainsKey(_outputBox) && Math.Abs(orig[c].Y - orig[_outputBox].Y) < 20) outBrowse = c;
+                            else if (orig.ContainsKey(c) && _ffmpegPathBox!=null && orig.ContainsKey(_ffmpegPathBox) && Math.Abs(orig[c].Y - orig[_ffmpegPathBox].Y) < 20) ffBrowse = c;
+                            else if (ffBrowse==null) ffBrowse=c; else outBrowse=c;
+                        }
+                    }
+                }
+                Place(secFormat, ffBrowse, t-1);
+                Place(secFormat, FindButtonByTextStarts("Download FFmpeg","Скачать FFmpeg"), t-1);
+                t+=26;
+                Place(secFormat, _ffmpegStatusLabel, t); t+=22;
+                PlaceRow(secFormat, _presetBox, t); t+=34;
+                secFormat.Body.Height = t+8;
+
+                // Hotkeys
+                t=8;
+                PlaceRow(secHotkeys, _hotkeyBox, t); t+=30;
+                PlaceRow(secHotkeys, _frameHotkeyBox, t); t+=30;
+                PlaceRow(secHotkeys, _moveModifierBox, t); t+=36;
+                secHotkeys.Body.Height = t+8;
+
+                // Recording
+                t=8;
+                Place(secRecording, _keepFrameBox, t); t+=28;
+                Place(secRecording, _autoStartAfterSelectionBox, t); t+=30;
+                PlaceRow(secRecording, _durationBox, t);
+                // sec label next to duration
+                Place(secRecording, FindLabelByText("sec","сек"), t+3);
+                t+=26;
+                Control autoStop = FindLabelByText("Auto-stops recording at this limit.","Авто-остановка записи при достижении лимита.");
+                Place(secRecording, autoStop, t); t+=24;
+                secRecording.Body.Height = t+8;
+
+                // Mouse & keys
+                t=8;
+                Control clickColorsBtn = FindButtonByTextStarts("Colors","Цвета","?","⚙");
+                if (clickColorsBtn == null) {
+                    // fallback: small button near click effects row
+                    foreach (Control c in GetAllControls(this)) { if (c is Button && c.Width <= 34 && c.Height <= 30) { clickColorsBtn = c; break; } }
+                }
+                Place(secMouse, _captureCursorBox, t); Place(secMouse, _clickEffectsBox, t); Place(secMouse, clickColorsBtn, t-2); t+=30;
+                Place(secMouse, _showKeysBox, t); PlaceRow(secMouse, _keyPosBox, t); t+=34;
+                secMouse.Body.Height = t+8;
+
+                // Output
+                t=8;
+                PlaceRow(secOutput, _outputBox, t); Place(secOutput, outBrowse, t-1); Place(secOutput, FindButtonByTextStarts("Open folder","Открыть папку"), t-1); t+=28;
+                Place(secOutput, FindLabelByText("All recordings are saved here.","Все записи сохраняются сюда."), t); t+=30;
+                PlaceRow(secOutput, _soundBox, t); Place(secOutput, FindButtonByTextStarts("Test","Тест"), t-1); t+=34;
+                secOutput.Body.Height = t+8;
+
+                // Quality
+                t=8;
+                Place(secQuality, FindControlByName("lblQuality"), t); t+=24;
+                PlaceRow(secQuality, _videoQualityBox, t); t+=30;
+                PlaceRow(secQuality, _fpsBox, t); t+=30;
+                PlaceRow(secQuality, _scaleBox, t); Place(secQuality, FindControlByName("lblColor"), t+3); Place(secQuality, _colorBox, t); t+=30;
+                PlaceRow(secQuality, _encoderBox, t); Place(secQuality, FindControlByName("lblEncHint"), t+3); t+=30;
+                PlaceRow(secQuality, _paletteModeBox, t); Place(secQuality, _ditherBox, t+1); t+=30;
+                Place(secQuality, _captureAudioBox, t); t+=34;
+                secQuality.Body.Height = t+8;
+
+                // Move leftovers (including section labels / stray stuff) into Other so nothing is lost
+                System.Collections.Generic.List<Control> strays = new System.Collections.Generic.List<Control>();
+                foreach (Control c in this.Controls)
+                {
+                    if (c == _sectionsHost || c == _status || c == _btnSave || c == _btnCancel) continue;
+                    strays.Add(c);
+                }
+                if (strays.Count > 0)
+                {
+                    UiSection secOther = MakeSection((_settings.Language=="ru"?"Другое":"Other"), false, 120);
+                    int ot = 8;
+                    foreach (Control c in strays)
+                    {
+                        try { if (c.Parent != null) c.Parent.Controls.Remove(c); } catch {}
+                        c.Left = Math.Max(2, c.Left - 10);
+                        c.Top = ot;
+                        secOther.Body.Controls.Add(c);
+                        ot += c.Height + 6;
+                    }
+                    secOther.Body.Height = ot + 8;
+                }
+
+                LayoutSections();
+                this.ClientSize = new Size(this.ClientSize.Width, Math.Min(760, Math.Max(520, _sectionsHost.Top + _sectionsHost.Height + 120)));
+                LayoutSections();
+            }
+            catch { }
+        }
+
+
+
+        
+        private Control FindControlByName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            Control[] a = this.Controls.Find(name, true);
+            if (a != null && a.Length > 0) return a[0];
+            return null;
+        }
+        private Control FindLabelByText(params string[] texts)
+        {
+            foreach (Control c in GetAllControls(this)) { if (c is Label) { for(int i=0;i<texts.Length;i++) if (string.Equals(c.Text, texts[i], StringComparison.OrdinalIgnoreCase)) return c; } }
+            return null;
+        }
+        private Control FindButtonByText(params string[] texts)
+        {
+            foreach (Control c in GetAllControls(this)) { if (c is Button) { for(int i=0;i<texts.Length;i++) if (string.Equals(c.Text, texts[i], StringComparison.OrdinalIgnoreCase)) return c; } }
+            return null;
+        }
+        private System.Collections.Generic.List<Control> GetAllControls(Control root)
+        {
+            System.Collections.Generic.List<Control> list = new System.Collections.Generic.List<Control>();
+            if (root==null) return list;
+            foreach (Control c in root.Controls) { list.Add(c); list.AddRange(GetAllControls(c)); }
+            return list;
+        }
+private Control FindButtonByTextStarts(params string[] texts)
+        {
+            foreach (Control c in GetAllControls(this)) { if (c is Button) { for(int i=0;i<texts.Length;i++) { string t = c.Text ?? ""; if (t.StartsWith(texts[i], StringComparison.OrdinalIgnoreCase) || string.Equals(t, texts[i], StringComparison.OrdinalIgnoreCase)) return c; } } }
+            return null;
+        }
+        private Control FindTextBoxAtApprox(int index)
+        {
+            System.Collections.Generic.List<TextBox> list = new System.Collections.Generic.List<TextBox>();
+            foreach (Control c in GetAllControls(this)) { if (c is TextBox && ((TextBox)c).ReadOnly) list.Add((TextBox)c); }
+            if (index >=0 && index < list.Count) return list[index];
+            return null;
+        }
+
+
 
         private void PositionOnCurrentMonitor()
         {
@@ -1031,7 +1301,7 @@ private TextBox _outputBox;
                 dlg.Controls.Add(bar);
 
                 System.Net.WebClient wc = new System.Net.WebClient();
-                bool done = false; Exception error = null; string downloadedZip = null;
+                Exception error = null; string downloadedZip = null;
                 wc.DownloadProgressChanged += (s, e) =>
                 {
                     try
@@ -1043,7 +1313,6 @@ private TextBox _outputBox;
                 };
                 wc.DownloadFileCompleted += (s, e) =>
                 {
-                    done = true;
                     error = e.Error;
                     if (e.Cancelled) error = new OperationCanceledException("Cancelled.");
                     try { dlg.Close(); } catch { }

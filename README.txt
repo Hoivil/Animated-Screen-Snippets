@@ -1,20 +1,43 @@
 AnimatedScreenSnippets
-======
+======================
 
-Quickly capture a small area of your screen and save it as a shareable clip.
+Quick screen snippets you can share.
 
-Best for:
-- short bug repros
-- quick UI/how-to snippets
-- sharing a moment from a screen as GIF/WebP/WebM/AVI
+AnimatedScreenSnippets is a small Windows tray app for capturing a selected area of your screen and saving it as a lightweight clip (GIF/WebP/AVIF/WebM/AVI).
 
-How to use:
-1. Run AnimatedScreenSnippets.exe
-2. Press Ctrl+Shift+R (default) to select an area
-3. Record, then press Enter to save (or Esc to cancel)
+GitHub: https://github.com/Hoivil/Animated-Screen-Snippets
 
-Notes:
-- Default format: WebP (lighter than GIF)
+Why
+---
+- Faster than a full screen-recording workflow for short clips
+- Good for bug repros, quick UI demos, and chat/README snippets
+- Portable single-folder app
+
+How to use
+----------
+1. Run `AnimatedScreenSnippets.exe`
+2. Press `Ctrl+Shift+R` (default) to select an area
+3. Record, then press `Enter` to save (`Esc` to cancel)
+
+Formats
+-------
 - GIF works out of the box
-- WebP/AVIF/WebM/AVI require ffmpeg.exe (place it next to AnimatedScreenSnippets.exe or use Settings -> Download FFmpeg)
-- Settings are saved in settings.ini next to the exe
+- WebP / AVIF / WebM / AVI require `ffmpeg.exe`
+  - place `ffmpeg.exe` next to `AnimatedScreenSnippets.exe`, or
+  - use Settings -> Download FFmpeg
+
+Notes
+-----
+- Default save folder: `Pictures\Screen Snippets`
+- Settings are stored in `settings.ini` next to the exe
+- WebM/AVI can include audio (optional)
+
+Build (Windows)
+---------------
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+License
+-------
+MIT — see `LICENSE`.

@@ -40,7 +40,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 Development
 -----------
-In fact, ngl, AI just kinda did it while I watched from my corner chair.
+Built with AI assistance. In fact, ngl, AI just kinda did it while I watched from my corner chair.
 
 License
 -------

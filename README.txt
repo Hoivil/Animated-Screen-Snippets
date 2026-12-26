@@ -38,6 +38,10 @@ Build (Windows)
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
+Development
+-----------
+Built with AI assistance.
+
 License
 -------
 MIT — see `LICENSE`.

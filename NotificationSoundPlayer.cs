@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Media;
 
-namespace GifRec
+namespace AnimatedScreenSnippets
 {
     internal static class NotificationSoundPlayer
     {

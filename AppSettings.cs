@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-namespace GifRec
+namespace AnimatedScreenSnippets
 {
     internal sealed class AppSettings
     {
@@ -290,7 +290,7 @@ namespace GifRec
             try
             {
                 StringBuilder sb = new StringBuilder();
-                sb.AppendLine("# GifRec settings");
+                sb.AppendLine("# AnimatedScreenSnippets settings");
                 sb.AppendLine("HotkeyModifiers=" + HotkeyModifiers);
                 sb.AppendLine("HotkeyKey=" + HotkeyKey);
                 sb.AppendLine("FrameHotkeyModifiers=" + FrameHotkeyModifiers);
@@ -364,7 +364,7 @@ namespace GifRec
             {
                 string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
                 if (!string.IsNullOrEmpty(pictures))
-                    return Path.Combine(pictures, "GIF Recs");
+                    return Path.Combine(pictures, "Screen Snippets");
             }
             catch { }
 
@@ -372,11 +372,11 @@ namespace GifRec
             {
                 string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
                 if (!string.IsNullOrEmpty(docs))
-                    return Path.Combine(docs, "GIF Recs");
+                    return Path.Combine(docs, "Screen Snippets");
             }
             catch { }
 
-            return Path.Combine(AppDir(), "gifs");
+            return Path.Combine(AppDir(), "Screen Snippets");
         }
 
         public string HotkeyText()

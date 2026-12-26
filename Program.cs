@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace GifRec
+namespace AnimatedScreenSnippets
 {
     internal static class Program
     {
@@ -20,7 +20,7 @@ namespace GifRec
             try { SetProcessDPIAware(); } catch { }
 
             bool createdNew;
-            using (var mutex = new Mutex(true, "Local\\GifRec_SingleInstance_9f3c", out createdNew))
+            using (var mutex = new Mutex(true, "Local\\AnimatedScreenSnippets_SingleInstance_9f3c", out createdNew))
             {
                 if (!createdNew)
                 {
@@ -158,7 +158,7 @@ namespace GifRec
                 if (showError)
                 {
                     MessageBox.Show("Could not register hotkey " + _settings.HotkeyText() + ". It may be in use by another app.",
-                        "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        "AnimatedScreenSnippets", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
             else
@@ -231,10 +231,11 @@ namespace GifRec
 
             if (_tray != null)
             {
-                if (_recorder != null && _recorder.IsRecording)
-                    _tray.Text = string.Format(UiStrings.T(lang, "tray.tipRecording"), _settings.HotkeyText());
-                else
-                    _tray.Text = string.Format(UiStrings.T(lang, "tray.tipIdle"), _settings.HotkeyText());
+                string tip = (_recorder != null && _recorder.IsRecording)
+                    ? string.Format(UiStrings.T(lang, "tray.tipRecording"), _settings.HotkeyText())
+                    : string.Format(UiStrings.T(lang, "tray.tipIdle"), _settings.HotkeyText());
+                if (tip.Length > 63) tip = tip.Substring(0, 63);
+                _tray.Text = tip;
             }
         }
 
@@ -463,7 +464,7 @@ namespace GifRec
                                 "FFmpeg is required for " + AppSettings.OutputFormatLabel(fmt) + " export, but it was not found.\n\n" +
                                 "Open Settings and use Download FFmpeg (or set FFmpeg path), then try again.\n\n" +
                                 "Tip: GIF works without FFmpeg.",
-                                "GifRec - FFmpeg not found",
+                                "AnimatedScreenSnippets - FFmpeg not found",
                                 MessageBoxButtons.OK,
                                 MessageBoxIcon.Warning);
                             return;
@@ -541,7 +542,7 @@ namespace GifRec
                 _startItem.Enabled = true;
                 _stopItem.Enabled = false;
                 RefreshUiText();
-                MessageBox.Show(string.Format(UiStrings.T(_settings.Language, "msg.startFailed"), ex.Message), "GifRec",
+                MessageBox.Show(string.Format(UiStrings.T(_settings.Language, "msg.startFailed"), ex.Message), "AnimatedScreenSnippets",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -797,7 +798,7 @@ namespace GifRec
 
             try
             {
-                string dir = Path.Combine(Path.GetTempPath(), "GifRecAudio");
+                string dir = Path.Combine(Path.GetTempPath(), "AnimatedScreenSnippetsAudio");
                 Directory.CreateDirectory(dir);
                 _audioCapturePath = Path.Combine(dir, "audio_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".wav");
 
@@ -922,7 +923,7 @@ namespace GifRec
                             "Fix:\n" +
                             "• Open Settings → Advanced → set FFmpeg path (or click Get FFmpeg...)\n" +
                             "• Or switch Format back to GIF",
-                            "GifRec - FFmpeg required",
+                            "AnimatedScreenSnippets - FFmpeg required",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Warning);
                         return;
@@ -957,7 +958,7 @@ namespace GifRec
             }
             catch (Exception ex)
             {
-                MessageBox.Show(string.Format(UiStrings.T(_settings.Language, "msg.saveFailed"), ex.Message), "GifRec",
+                MessageBox.Show(string.Format(UiStrings.T(_settings.Language, "msg.saveFailed"), ex.Message), "AnimatedScreenSnippets",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
@@ -1026,7 +1027,7 @@ namespace GifRec
             try
             {
                 string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                string shortcutPath = Path.Combine(desktop, "GifRec.lnk");
+                string shortcutPath = Path.Combine(desktop, "AnimatedScreenSnippets.lnk");
                 string exe = Assembly.GetExecutingAssembly().Location;
                 string iconLocation = (!string.IsNullOrEmpty(iconPath) && File.Exists(iconPath)) ? iconPath : (exe + ",0");
 
@@ -1034,7 +1035,7 @@ namespace GifRec
                             "$s = $ws.CreateShortcut('" + shortcutPath.Replace("'", "''") + "'); " +
                             "$s.TargetPath = '" + exe.Replace("'", "''") + "'; " +
                             "$s.WorkingDirectory = '" + AppDir().Replace("'", "''") + "'; " +
-                            "$s.Description = 'GifRec - record a screen area as GIF'; " +
+                            "$s.Description = 'AnimatedScreenSnippets - record a screen area as GIF'; " +
                             "$s.IconLocation = '" + iconLocation.Replace("'", "''") + "'; " +
                             "$s.Save();";
 
@@ -1173,7 +1174,7 @@ namespace GifRec
         {
             try
             {
-                string p = Path.Combine(AppDir(), "GifRec.ico");
+                string p = Path.Combine(AppDir(), "AnimatedScreenSnippets.ico");
                 if (File.Exists(p)) return p;
             }
             catch { }
@@ -1184,7 +1185,7 @@ namespace GifRec
         {
             try
             {
-                string p = Path.Combine(AppDir(), "GifRecTray.ico");
+                string p = Path.Combine(AppDir(), "AnimatedScreenSnippetsTray.ico");
                 if (File.Exists(p)) return p;
             }
             catch { }

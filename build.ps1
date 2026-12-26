@@ -12,8 +12,8 @@ $refs = @(
 
 foreach ($r in $refs) { if (-not (Test-Path -LiteralPath $r)) { throw "missing reference: $r" } }
 
-$exe  = Join-Path $here 'GifRec.exe'
-$ico  = Join-Path $here 'GifRec.ico'
+$exe  = Join-Path $here 'AnimatedScreenSnippets.exe'
+$ico  = Join-Path $here 'AnimatedScreenSnippets.ico'
 $src  = @(Get-ChildItem -LiteralPath $here -Filter *.cs | ForEach-Object { $_.FullName })
 if ($src.Count -eq 0) { throw "no .cs files found in $here" }
 

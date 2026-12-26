@@ -7,7 +7,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace GifRec
+namespace AnimatedScreenSnippets
 {
     internal sealed class Recorder : IDisposable
     {
@@ -153,7 +153,7 @@ namespace GifRec
             _useGdi = !_diskFrameMode && string.Equals(encoder, "GDI", StringComparison.OrdinalIgnoreCase);
             if (_diskFrameMode)
             {
-                string baseDir = Path.Combine(Path.GetTempPath(), "GifRecFrames");
+                string baseDir = Path.Combine(Path.GetTempPath(), "AnimatedScreenSnippetsFrames");
                 _diskFrameDir = Path.Combine(baseDir, DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + "_" + Guid.NewGuid().ToString("N").Substring(0, 8));
                 Directory.CreateDirectory(_diskFrameDir);
             }

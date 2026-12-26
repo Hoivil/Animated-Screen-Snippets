@@ -1,4 +1,4 @@
-﻿# Local/runtime files
+# Local/runtime files
 settings.ini
 settings.cfg
 gifmaker_debug.log
@@ -12,7 +12,7 @@ obj/
 *.pdb
 
 # Local helpers / binaries (not source)
-GifRec.exe
+AnimatedScreenSnippets.exe
 ScRecorder/
 switch-bugged-b.cmd
 switch-working-a.cmd

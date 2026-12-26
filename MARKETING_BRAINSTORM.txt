@@ -1,4 +1,4 @@
-MARKETING BRAINSTORM (GifRec)
+MARKETING BRAINSTORM (AnimatedScreenSnippets)
 =============================
 
 Participants:
@@ -6,7 +6,7 @@ Participants:
 - "Maks"  = Professional coder + network/distribution/systems guy
 
 Goal:
-Make GifRec's value obvious in 5 seconds and find realistic ways to earn money without ruining trust.
+Make AnimatedScreenSnippets's value obvious in 5 seconds and find realistic ways to earn money without ruining trust.
 
 ------------------------------------------------------------
 Lena: Let's start with the real problem. People saw a demo and said "the point is unclear".
@@ -19,7 +19,7 @@ Lena: So we don't sell "screen recorder". We sell "fast shareable proof".
       The emotional job: "I need to show this quickly, without friction."
 
 Maks: Yes. The niche is short clips/snippets, not long videos.
-      OBS = studio. GifRec = pocket knife.
+      OBS = studio. AnimatedScreenSnippets = pocket knife.
 
 ------------------------------------------------------------
 POSITIONING (core message)
@@ -27,7 +27,7 @@ POSITIONING (core message)
 Lena: One sentence. No features dump.
 
       Main pitch:
-      "GifRec captures a small part of your screen and turns it into a lightweight clip you can share instantly."
+      "AnimatedScreenSnippets captures a small part of your screen and turns it into a lightweight clip you can share instantly."
 
       Shorter tagline options:
       1) "Show it. Don't explain it."
@@ -38,9 +38,9 @@ Lena: One sentence. No features dump.
 Maks: I like 2 and 4. 2 is clean/product. 4 has personality.
       For README/store page: use 2 as headline, 4 as subtext.
 
-      Also name issue: "GifRec" sounds GIF-only, but app supports WebP/WebM/AVI/AVIF.
+      Also name issue: "AnimatedScreenSnippets" sounds GIF-only, but app supports WebP/WebM/AVI/AVIF.
       Renaming is costly (brand/links), so keep name but clarify:
-      "GifRec — quick screen clip recorder (GIF/WebP/WebM/...)"
+      "AnimatedScreenSnippets — quick screen clip recorder (GIF/WebP/WebM/...)"
 
 Lena: Exactly. Don't confuse. Keep familiar name, widen meaning in subtitle.
 
@@ -97,7 +97,7 @@ README (how it should look)
 Maks: Structure:
 1. Name + one-line pitch
 2. 1 demo animation (WebP/GIF) right under it
-3. "Why GifRec" (3 bullets)
+3. "Why AnimatedScreenSnippets" (3 bullets)
 4. "Use cases" (bug repro, tutorial snippet, chat share)
 5. Quick start (3 steps)
 6. Formats (GIF/WebP/AVIF/WebM/AVI) + FFmpeg note
@@ -111,7 +111,7 @@ Lena: Add human copy:
 
 Maks: Also add a tiny comparison table:
 OBS/ShareX = powerful, heavier workflow
-GifRec = select area -> 5 sec -> share
+AnimatedScreenSnippets = select area -> 5 sec -> share
 
 Lena: Yes. Comparison reduces confusion instantly.
 
@@ -129,7 +129,7 @@ Maks: Monetization options (low-risk):
 4. Windows Store paid convenience version (optional)
 
 Lena: Best now: donation/support + visibility. Don't overcomplicate.
-      Add a friendly line: "If GifRec saved you time, you can support development."
+      Add a friendly line: "If AnimatedScreenSnippets saved you time, you can support development."
       No guilt, no popups.
 
 Maks: Also "some coins" realistically comes from distribution first.
@@ -159,7 +159,7 @@ BEST SOLUTION (what we do now)
 Lena + Maks agree:
 
 1. Positioning:
-   "GifRec = quick screen snippets you can share instantly."
+   "AnimatedScreenSnippets = quick screen snippets you can share instantly."
 
 2. README first:
    Add demo + 3-bullet "why" + use cases + FFmpeg note.
@@ -176,10 +176,10 @@ Lena + Maks agree:
 ------------------------------------------------------------
 NAME / SLOGAN CANDIDATES
 ------------------------------------------------------------
-- GifRec — screen snippets, ready to share
-- GifRec — capture the moment, send the proof
-- GifRec — tiny screen clips, zero fuss
-- GifRec — quick clips for bugs and demos
+- AnimatedScreenSnippets — screen snippets, ready to share
+- AnimatedScreenSnippets — capture the moment, send the proof
+- AnimatedScreenSnippets — tiny screen clips, zero fuss
+- AnimatedScreenSnippets — quick clips for bugs and demos
 
 Favorite:
-"GifRec — quick screen clips you can share instantly."
+"AnimatedScreenSnippets — quick screen clips you can share instantly."

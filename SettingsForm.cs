@@ -3,7 +3,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace GifRec
+namespace AnimatedScreenSnippets
 {
     internal sealed class SettingsForm : Form
     {
@@ -892,30 +892,14 @@ private TextBox _outputBox;
                 Place(secQuality, _captureAudioBox, t); t+=34;
                 secQuality.Body.Height = t+8;
 
-                // Move leftovers (including section labels / stray stuff) into Other so nothing is lost
-                System.Collections.Generic.List<Control> strays = new System.Collections.Generic.List<Control>();
+                // Hide leftover old section-title labels (replaced by collapsible headers)
                 foreach (Control c in this.Controls)
                 {
                     if (c == _sectionsHost || c == _status || c == _btnSave || c == _btnCancel) continue;
-                    strays.Add(c);
-                }
-                if (strays.Count > 0)
-                {
-                    UiSection secOther = MakeSection((_settings.Language=="ru"?"Другое":"Other"), false, 120);
-                    int ot = 8;
-                    foreach (Control c in strays)
-                    {
-                        try { if (c.Parent != null) c.Parent.Controls.Remove(c); } catch {}
-                        c.Left = Math.Max(2, c.Left - 10);
-                        c.Top = ot;
-                        secOther.Body.Controls.Add(c);
-                        ot += c.Height + 6;
-                    }
-                    secOther.Body.Height = ot + 8;
+                    // old duplicate section labels etc. - hide to avoid clutter
+                    try { c.Visible = false; } catch {}
                 }
 
-                LayoutSections();
-                this.ClientSize = new Size(this.ClientSize.Width, Math.Min(760, Math.Max(520, _sectionsHost.Top + _sectionsHost.Height + 120)));
                 LayoutSections();
             }
             catch { }
@@ -1145,7 +1129,7 @@ private Control FindButtonByTextStarts(params string[] texts)
                     {
                         var ask = MessageBox.Show(this,
                             "FFmpeg is required for " + fmt.ToUpperInvariant() + " format.\n\nDo you want to download and install FFmpeg now?",
-                            "GifRec - FFmpeg required",
+                            "AnimatedScreenSnippets - FFmpeg required",
                             MessageBoxButtons.YesNo,
                             MessageBoxIcon.Question);
 
@@ -1258,8 +1242,8 @@ private Control FindButtonByTextStarts(params string[] texts)
             if (File.Exists(targetExe))
             {
                 var r = MessageBox.Show(this,
-                    "ffmpeg.exe already exists next to GifRec.\n\nUse it?",
-                    "GifRec", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    "ffmpeg.exe already exists next to AnimatedScreenSnippets.\n\nUse it?",
+                    "AnimatedScreenSnippets", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (r == DialogResult.Yes)
                 {
                     _ffmpegPathBox.Text = targetExe;
@@ -1271,10 +1255,10 @@ private Control FindButtonByTextStarts(params string[] texts)
             if (confirm)
             {
                 var ask = MessageBox.Show(this,
-                    "Download FFmpeg now and place ffmpeg.exe next to GifRec?\n\n" +
+                    "Download FFmpeg now and place ffmpeg.exe next to AnimatedScreenSnippets?\n\n" +
                     "Source: gyan.dev (FFmpeg Windows essentials build).\n" +
                     "This may take a few minutes.",
-                    "GifRec - Download FFmpeg",
+                    "AnimatedScreenSnippets - Download FFmpeg",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question);
                 if (ask != DialogResult.Yes) return;
@@ -1282,7 +1266,7 @@ private Control FindButtonByTextStarts(params string[] texts)
 
             using (Form dlg = new Form())
             {
-                dlg.Text = "GifRec - Downloading FFmpeg";
+                dlg.Text = "AnimatedScreenSnippets - Downloading FFmpeg";
                 dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
                 dlg.StartPosition = FormStartPosition.CenterParent;
                 dlg.ClientSize = new Size(460, 120);
@@ -1318,7 +1302,7 @@ private Control FindButtonByTextStarts(params string[] texts)
                     try { dlg.Close(); } catch { }
                 };
 
-                string tempZip = Path.Combine(Path.GetTempPath(), "GifRec_ffmpeg_" + Guid.NewGuid().ToString("N") + ".zip");
+                string tempZip = Path.Combine(Path.GetTempPath(), "AnimatedScreenSnippets_ffmpeg_" + Guid.NewGuid().ToString("N") + ".zip");
                 downloadedZip = tempZip;
                 try
                 {
@@ -1335,14 +1319,14 @@ private Control FindButtonByTextStarts(params string[] texts)
                 {
                     try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
                     MessageBox.Show(this,
-                        "Could not download FFmpeg automatically.\n\n" + error.Message + "\n\nYou can use 'Get FFmpeg...' page and place ffmpeg.exe next to GifRec.exe.",
-                        "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        "Could not download FFmpeg automatically.\n\n" + error.Message + "\n\nYou can use 'Get FFmpeg...' page and place ffmpeg.exe next to AnimatedScreenSnippets.exe.",
+                        "AnimatedScreenSnippets", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     OpenFfmpegDownload();
                     return;
                 }
 
                 // Extract ffmpeg.exe using PowerShell Expand-Archive
-                string extractDir = Path.Combine(Path.GetTempPath(), "GifRec_ffmpeg_extract_" + Guid.NewGuid().ToString("N"));
+                string extractDir = Path.Combine(Path.GetTempPath(), "AnimatedScreenSnippets_ffmpeg_extract_" + Guid.NewGuid().ToString("N"));
                 try
                 {
                     Directory.CreateDirectory(extractDir);
@@ -1359,13 +1343,13 @@ private Control FindButtonByTextStarts(params string[] texts)
                     File.Copy(found, targetExe, true);
                     _ffmpegPathBox.Text = targetExe;
                     if (_ffmpegStatusLabel != null) _ffmpegStatusLabel.Text = GetFfmpegStatusText(targetExe);
-                    MessageBox.Show(this, "FFmpeg downloaded and placed next to GifRec:\n" + targetExe, "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(this, "FFmpeg downloaded and placed next to AnimatedScreenSnippets:\n" + targetExe, "AnimatedScreenSnippets", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
                 {
                     MessageBox.Show(this,
-                        "FFmpeg downloaded but could not be installed automatically.\n\n" + ex.Message + "\n\nYou can extract ffmpeg.exe manually and place it next to GifRec.exe.",
-                        "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        "FFmpeg downloaded but could not be installed automatically.\n\n" + ex.Message + "\n\nYou can extract ffmpeg.exe manually and place it next to AnimatedScreenSnippets.exe.",
+                        "AnimatedScreenSnippets", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     OpenFfmpegDownload();
                 }
                 finally
@@ -1717,7 +1701,7 @@ private Control FindButtonByTextStarts(params string[] texts)
 
             if (!File.Exists(path))
             {
-                if (showMessage) MessageBox.Show(this, string.Format(UiStrings.T(_settings.Language, "msg.iconNotFound"), path), "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (showMessage) MessageBox.Show(this, string.Format(UiStrings.T(_settings.Language, "msg.iconNotFound"), path), "AnimatedScreenSnippets", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
 
@@ -1726,7 +1710,7 @@ private Control FindButtonByTextStarts(params string[] texts)
                 FileInfo fi = new FileInfo(path);
                 if (fi.Length > 5 * 1024 * 1024)
                 {
-                    if (showMessage) MessageBox.Show(this, UiStrings.T(_settings.Language, "msg.iconTooLarge"), "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    if (showMessage) MessageBox.Show(this, UiStrings.T(_settings.Language, "msg.iconTooLarge"), "AnimatedScreenSnippets", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return false;
                 }
             }
@@ -1735,7 +1719,7 @@ private Control FindButtonByTextStarts(params string[] texts)
             string ext = Path.GetExtension(path);
             if (!string.Equals(ext, ".ico", StringComparison.OrdinalIgnoreCase))
             {
-                if (showMessage) MessageBox.Show(this, UiStrings.T(_settings.Language, "msg.iconChooseIco"), "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (showMessage) MessageBox.Show(this, UiStrings.T(_settings.Language, "msg.iconChooseIco"), "AnimatedScreenSnippets", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
 
@@ -1747,14 +1731,14 @@ private Control FindButtonByTextStarts(params string[] texts)
                     Size sz = ico.Size;
                     if (sz.Width <= 0 || sz.Height <= 0)
                     {
-                        if (showMessage) MessageBox.Show(this, UiStrings.T(_settings.Language, "msg.iconInvalid"), "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        if (showMessage) MessageBox.Show(this, UiStrings.T(_settings.Language, "msg.iconInvalid"), "AnimatedScreenSnippets", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return false;
                     }
                 }
             }
             catch
             {
-                if (showMessage) MessageBox.Show(this, UiStrings.T(_settings.Language, "msg.iconLoadFailed"), "GifRec", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (showMessage) MessageBox.Show(this, UiStrings.T(_settings.Language, "msg.iconLoadFailed"), "AnimatedScreenSnippets", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
 

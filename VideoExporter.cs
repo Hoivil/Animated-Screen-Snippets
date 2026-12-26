@@ -5,7 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace GifRec
+namespace AnimatedScreenSnippets
 {
     internal static class VideoExporter
     {
@@ -22,7 +22,7 @@ namespace GifRec
             string fmt = (format ?? "webm").Trim().ToLowerInvariant();
             string q = (quality ?? "Medium").Trim().ToLowerInvariant();
 
-            string tempDir = Path.Combine(Path.GetTempPath(), "GifRecExport");
+            string tempDir = Path.Combine(Path.GetTempPath(), "AnimatedScreenSnippetsExport");
             Directory.CreateDirectory(tempDir);
             string concatPath = Path.Combine(tempDir, "concat_" + Guid.NewGuid().ToString("N") + ".txt");
             string stderrPath = Path.Combine(tempDir, "ffmpeg_" + Guid.NewGuid().ToString("N") + ".log");

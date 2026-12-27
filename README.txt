@@ -40,7 +40,8 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 Development
 -----------
-Built with AI assistance. In fact, ngl, AI just kinda did it while I watched from my corner chair.
+Built with AI assistance. In fact, ngl, AI just kinda did it while I watched from my corner chair. Kept telling him where to rub and what to pinch for like a week, but still. Feel free to throw me some breadcrumbs 
+https://pay.caravelpay.app/l/lnk_4B7VKFDZSO4BVKN5VARZ
 
 License
 -------

@@ -351,7 +351,7 @@ namespace AnimatedScreenSnippets
                     try { _recordingOverlay.MoveTo(rect); } catch { }
                     try { _recordingOverlay.SetModeIdleEdit(); } catch { }
                     try { _recordingOverlay.SetHotkeyText(_settings.HotkeyText()); } catch { }
-                    try { _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey);
+                    try { _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey, _settings.FrameHotkeyEnabled);
                     _recordingOverlay.SetMoveModifierText(_settings.MoveFrameModifier); } catch { }
                     try { _recordingOverlay.SetMoveModifierText(_settings.MoveFrameModifier); } catch { }
                     try { _recordingOverlay.ShowOverlay(); } catch { }
@@ -420,7 +420,7 @@ namespace AnimatedScreenSnippets
                 }
                 catch { }
             };
-            try { _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey);
+            try { _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey, _settings.FrameHotkeyEnabled);
                     _recordingOverlay.SetMoveModifierText(_settings.MoveFrameModifier); } catch { }
                     try { _recordingOverlay.SetMoveModifierText(_settings.MoveFrameModifier); } catch { }
             _recordingOverlay.ShowOverlay();
@@ -509,7 +509,7 @@ namespace AnimatedScreenSnippets
                     _recordingOverlay.MoveTo(_recorder.Bounds);
                     _recordingOverlay.SetModeRecording();
                     _recordingOverlay.SetHotkeyText(_settings.HotkeyText());
-                    _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey);
+                    _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey, _settings.FrameHotkeyEnabled);
                     _recordingOverlay.SetMoveModifierText(_settings.MoveFrameModifier);
                     // Click indicators: show in GIF only (live preview disabled to avoid overlay artifacts).
                     // _recordingOverlay.SetClickEffectColors(_settings.GetClickColor(0), _settings.GetClickColor(1), _settings.GetClickColor(2));
@@ -877,7 +877,7 @@ namespace AnimatedScreenSnippets
             bool keepFrame = _settings.KeepFrameAfterRecording;
             if (keepFrame)
             {
-                try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) { _recordingOverlay.MoveTo(finalRect); _recordingOverlay.SetModeIdleEdit(); _recordingOverlay.SetHotkeyText(_settings.HotkeyText()); _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey);
+                try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) { _recordingOverlay.MoveTo(finalRect); _recordingOverlay.SetModeIdleEdit(); _recordingOverlay.SetHotkeyText(_settings.HotkeyText()); _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey, _settings.FrameHotkeyEnabled);
                     _recordingOverlay.SetMoveModifierText(_settings.MoveFrameModifier); } } catch { }
             }
             else
@@ -892,6 +892,7 @@ namespace AnimatedScreenSnippets
                 try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) StartIdleHook(); } catch { }
             }
 
+            string fmt = "gif";
             try
             {
                 rec.Stop();
@@ -899,7 +900,7 @@ namespace AnimatedScreenSnippets
 
                 string outDir = _settings.ResolveOutputFolder();
                 Directory.CreateDirectory(outDir);
-                string fmt = AppSettings.NormalizeOutputFormat(_settings.OutputFormat);
+                fmt = AppSettings.NormalizeOutputFormat(_settings.OutputFormat);
                 string ext = AppSettings.OutputFormatExtension(fmt);
                 string fileName = "rec_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ext;
                 string path = Path.Combine(outDir, fileName);
@@ -947,7 +948,11 @@ namespace AnimatedScreenSnippets
                 }
 
                 string savedPath = path;
-                ShowBalloon(UiStrings.T(_settings.Language, "balloon.savedTitle"), path, () =>
+                string fmtUpper = (fmt ?? "gif").ToUpperInvariant();
+                string savedTitle = string.Equals(_settings.Language, "ru", StringComparison.OrdinalIgnoreCase)
+                    ? (fmtUpper + " сохранён")
+                    : (fmtUpper + " saved");
+                ShowBalloon(savedTitle, path, () =>
                 {
                     try
                     {
@@ -958,7 +963,12 @@ namespace AnimatedScreenSnippets
             }
             catch (Exception ex)
             {
-                MessageBox.Show(string.Format(UiStrings.T(_settings.Language, "msg.saveFailed"), ex.Message), "AnimatedScreenSnippets",
+                string fmtUpperErr = (fmt ?? "gif").ToUpperInvariant();
+                string errTitle = "AnimatedScreenSnippets";
+                string errMsg = string.Equals(_settings.Language, "ru", StringComparison.OrdinalIgnoreCase)
+                    ? ("Не удалось сохранить " + fmtUpperErr + ": " + ex.Message)
+                    : ("Could not save " + fmtUpperErr + ": " + ex.Message);
+                MessageBox.Show(errMsg, errTitle,
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
@@ -989,7 +999,7 @@ namespace AnimatedScreenSnippets
 
             if (keepFrameEffective)
             {
-                try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) { _recordingOverlay.MoveTo(finalRect); _recordingOverlay.SetModeIdleEdit(); _recordingOverlay.SetHotkeyText(_settings.HotkeyText()); _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey);
+                try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) { _recordingOverlay.MoveTo(finalRect); _recordingOverlay.SetModeIdleEdit(); _recordingOverlay.SetHotkeyText(_settings.HotkeyText()); _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey, _settings.FrameHotkeyEnabled);
                     _recordingOverlay.SetMoveModifierText(_settings.MoveFrameModifier); } } catch { }
                 try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) StartIdleHook(); } catch { }
             }

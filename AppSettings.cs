@@ -10,6 +10,7 @@ namespace AnimatedScreenSnippets
     {
         public uint HotkeyModifiers { get; set; } // MOD_CONTROL | MOD_SHIFT etc.
         public uint HotkeyKey { get; set; }       // Keys value
+        public bool FrameHotkeyEnabled { get; set; }
         public uint FrameHotkeyModifiers { get; set; }
         public uint FrameHotkeyKey { get; set; }
 
@@ -46,6 +47,7 @@ namespace AnimatedScreenSnippets
             // Defaults
             HotkeyModifiers = 0x0002 | 0x0004; // Ctrl + Shift
             HotkeyKey = (uint)Keys.R;
+            FrameHotkeyEnabled = false;
             FrameHotkeyModifiers = 0;
             FrameHotkeyKey = (uint)Keys.Space;
             Fps = 30;
@@ -135,6 +137,8 @@ namespace AnimatedScreenSnippets
                         s.HotkeyModifiers = ParseUInt(val, s.HotkeyModifiers);
                     else if (string.Equals(key, "HotkeyKey", StringComparison.OrdinalIgnoreCase))
                         s.HotkeyKey = ParseUInt(val, s.HotkeyKey);
+                    else if (string.Equals(key, "FrameHotkeyEnabled", StringComparison.OrdinalIgnoreCase))
+                        s.FrameHotkeyEnabled = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                     else if (string.Equals(key, "FrameHotkeyModifiers", StringComparison.OrdinalIgnoreCase))
                         s.FrameHotkeyModifiers = ParseUInt(val, s.FrameHotkeyModifiers);
                     else if (string.Equals(key, "FrameHotkeyKey", StringComparison.OrdinalIgnoreCase))
@@ -293,6 +297,7 @@ namespace AnimatedScreenSnippets
                 sb.AppendLine("# AnimatedScreenSnippets settings");
                 sb.AppendLine("HotkeyModifiers=" + HotkeyModifiers);
                 sb.AppendLine("HotkeyKey=" + HotkeyKey);
+                sb.AppendLine("FrameHotkeyEnabled=" + (FrameHotkeyEnabled ? "1" : "0"));
                 sb.AppendLine("FrameHotkeyModifiers=" + FrameHotkeyModifiers);
                 sb.AppendLine("FrameHotkeyKey=" + FrameHotkeyKey);
                 sb.AppendLine("Fps=" + Fps);

@@ -177,10 +177,10 @@ namespace AnimatedScreenSnippets
             Invalidate();
         }
 
-        public void SetFrameHotkey(uint modifiers, uint key)
+        public void SetFrameHotkey(uint modifiers, uint key, bool enabled)
         {
-            _frameHotkeyText = AppSettings.HotkeyText(modifiers, key);
-            try { if (_border != null && !_border.IsDisposed) _border.SetFrameHotkey(modifiers, key); } catch { }
+            _frameHotkeyText = enabled ? AppSettings.HotkeyText(modifiers, key) : "";
+            try { if (_border != null && !_border.IsDisposed) _border.SetFrameHotkey(modifiers, key, enabled); } catch { }
             Invalidate();
         }
         public void SetMoveModifierText(string text)
@@ -218,7 +218,13 @@ namespace AnimatedScreenSnippets
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-                string hint = string.Format(UiStrings.T(_lang, "overlay.standbyHint"), _hotkeyText ?? "Ctrl+Shift+R", _frameHotkeyText ?? "Space");
+                string hint;
+            if (!string.IsNullOrEmpty(_frameHotkeyText))
+                hint = string.Format(UiStrings.T(_lang, "overlay.standbyHint"), _hotkeyText ?? "Ctrl+Shift+R", _frameHotkeyText);
+            else
+                hint = string.Equals(_lang, "ru", StringComparison.OrdinalIgnoreCase)
+                    ? ("Нажмите " + (_hotkeyText ?? "Ctrl+Shift+R") + " для записи   •   Esc чтобы закрыть")
+                    : ("Press " + (_hotkeyText ?? "Ctrl+Shift+R") + " to record   •   Esc to close");
 
                 Rectangle vs = SystemInformation.VirtualScreen;
                 foreach (Screen sc in Screen.AllScreens)
@@ -469,6 +475,7 @@ namespace AnimatedScreenSnippets
         private string _hotkeyText;
         private string _frameHotkeyText = "Space";
         private string _moveModifierText = "Alt";
+        private bool _frameHotkeyEnabled = false;
         private uint _frameHotkeyModifiers;
         private uint _frameHotkeyKey = (uint)Keys.Space;
         private readonly string _lang;
@@ -532,7 +539,7 @@ namespace AnimatedScreenSnippets
             {
                 _animTick++;
                 if (_animTick % 8 == 0) _blinkOn = !_blinkOn; // blink ~480ms
-                if (_animTick % 8 == 0) { try { TopMost = true; SetWindowPos(this.Handle, HWND_TOPMOST2, 0, 0, 0, 0, SWP_NOMOVE2 | SWP_NOSIZE2 | SWP_NOACTIVATE2); } catch { } }
+                if (_animTick % 8 == 0) { try { SetWindowPos(this.Handle, HWND_TOPMOST2, 0, 0, 0, 0, SWP_NOMOVE2 | SWP_NOSIZE2 | SWP_NOACTIVATE2); } catch { } }
                 if (!IsDisposed) Invalidate();
             };
 
@@ -551,11 +558,12 @@ namespace AnimatedScreenSnippets
             if (!IsDisposed) Invalidate();
         }
 
-        public void SetFrameHotkey(uint modifiers, uint key)
+        public void SetFrameHotkey(uint modifiers, uint key, bool enabled)
         {
+            _frameHotkeyEnabled = enabled;
             _frameHotkeyModifiers = modifiers;
             _frameHotkeyKey = key == 0 ? (uint)Keys.Space : key;
-            _frameHotkeyText = AppSettings.HotkeyText(_frameHotkeyModifiers, _frameHotkeyKey);
+            _frameHotkeyText = enabled ? AppSettings.HotkeyText(_frameHotkeyModifiers, _frameHotkeyKey) : "";
             if (!IsDisposed) Invalidate();
         }
         public void SetMoveModifierText(string text)
@@ -973,7 +981,7 @@ namespace AnimatedScreenSnippets
                 if (e.Shift) mods |= 0x0004;
                 if (e.Alt) mods |= 0x0001;
 
-                if ((uint)e.KeyCode == _frameHotkeyKey && mods == _frameHotkeyModifiers)
+                if (_frameHotkeyEnabled && (uint)e.KeyCode == _frameHotkeyKey && mods == _frameHotkeyModifiers)
                 {
                     e.SuppressKeyPress = true;
                     e.Handled = true;
@@ -1319,9 +1327,32 @@ namespace AnimatedScreenSnippets
             if (_recordRectScreen.Width == 42 && _recordRectScreen.Height == 42)
                 hint = (_lang == "ru") ? "Без паники" : "Don't Panic";
             else if (idle)
-                hint = string.Format(UiStrings.T(_lang, "overlay.idleHint"), _hotkeyText, _frameHotkeyText ?? "Space");
+            {
+                if (!string.IsNullOrEmpty(_frameHotkeyText))
+                    hint = string.Format(UiStrings.T(_lang, "overlay.idleHint"), _hotkeyText, _frameHotkeyText);
+                else
+                    hint = string.Equals(_lang, "ru", StringComparison.OrdinalIgnoreCase)
+                        ? ("Нажмите " + _hotkeyText + " для записи. Тяните зелёные углы для изменения размера. Esc — закрыть.")
+                        : ("Press " + _hotkeyText + " to record. Drag green corners to resize. Esc to close.");
+            }
             else
-                hint = string.Format(UiStrings.T(_lang, "overlay.stopHint"), _hotkeyText, _frameHotkeyText ?? "Space");
+            {
+                string move = string.IsNullOrWhiteSpace(_moveModifierText) ? "Alt" : _moveModifierText;
+                if (string.Equals(_lang, "ru", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!string.IsNullOrEmpty(_frameHotkeyText))
+                        hint = string.Format("Enter или {1} = сохранить  |  Esc = отмена  |  {0} = стоп/сохранить  |  Удерживайте {2} + перетащить", _hotkeyText, _frameHotkeyText, move);
+                    else
+                        hint = string.Format("Enter = сохранить  |  Esc = отмена  |  {0} = стоп/сохранить  |  Удерживайте {1} + перетащить", _hotkeyText, move);
+                }
+                else
+                {
+                    if (!string.IsNullOrEmpty(_frameHotkeyText))
+                        hint = string.Format("Enter or {1} = save  |  Esc = cancel  |  {0} = stop/save  |  Hold {2} + drag to move", _hotkeyText, _frameHotkeyText, move);
+                    else
+                        hint = string.Format("Enter = save  |  Esc = cancel  |  {0} = stop/save  |  Hold {1} + drag to move", _hotkeyText, move);
+                }
+            }
 
             using (Font hf = new Font("Segoe UI", 9, FontStyle.Bold))
             using (SolidBrush bg = new SolidBrush(Color.FromArgb(140, 0, 0, 0)))

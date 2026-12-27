@@ -17,18 +17,21 @@ namespace AnimatedScreenSnippets
             sec.Title = title;
             sec.Expanded = expanded;
             Button h = new Button();
-            h.Height = 28;
+            h.Height = 34;
             h.TextAlign = ContentAlignment.MiddleLeft;
             h.FlatStyle = FlatStyle.Flat;
             h.FlatAppearance.BorderSize = 0;
-            h.BackColor = Color.FromArgb(242,242,244);
-            h.Font = new Font(Font, FontStyle.Bold);
-            h.Text = (expanded ? "v  " : ">  ") + title;
-            h.Click += (s,e) => { sec.Expanded = !sec.Expanded; h.Text = (sec.Expanded ? "v  " : ">  ") + sec.Title; sec.Body.Visible = sec.Expanded; LayoutSections(); };
+            h.BackColor = Color.FromArgb(238,239,242);
+            h.ForeColor = Color.FromArgb(40,40,40);
+            h.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            h.Text = (expanded ? "▾  " : "▸  ") + title;
+            h.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            h.Click += (s,e) => { sec.Expanded = !sec.Expanded; h.Text = (sec.Expanded ? "▾  " : "▸  ") + sec.Title; sec.Body.Visible = sec.Expanded; LayoutSections(); FitToContent(); };
             Panel body = new Panel();
             body.Height = bodyHeight;
             body.Visible = expanded;
-            body.BackColor = this.BackColor;
+            body.BackColor = Color.FromArgb(250,250,251);
+            body.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             sec.Header = h; sec.Body = body;
             _sections.Add(sec);
             _sectionsHost.Controls.Add(h);
@@ -44,16 +47,34 @@ namespace AnimatedScreenSnippets
             for (int i=0;i<_sections.Count;i++)
             {
                 UiSection sec=_sections[i];
-                sec.Header.Left=0; sec.Header.Top=y; sec.Header.Width=w; y += sec.Header.Height + 2;
+                sec.Header.Left=0; sec.Header.Top=y; sec.Header.Width=w; y += sec.Header.Height + 4;
                 sec.Body.Left=0; sec.Body.Top=y; sec.Body.Width=w;
                 if (sec.Expanded) { sec.Body.Visible=true; y += sec.Body.Height + 8; } else { sec.Body.Visible=false; }
             }
-            _sectionsHost.Height = y + 8;
-            int baseY = _sectionsHost.Top + _sectionsHost.Height + 8;
-            if (_status != null) _status.Top = baseY;
-            if (_btnSave != null) _btnSave.Top = baseY + 26;
-            if (_btnCancel != null) _btnCancel.Top = baseY + 26;
-            this.AutoScrollMinSize = new Size(700, baseY + 90);
+            int needed = y + 8;
+            _sectionsHost.AutoScrollMinSize = new Size(0, needed);
+            // Host/buttons are anchored; don't manually fight layout here.
+        }
+
+        private void FitToContent()
+        {
+            try
+            {
+                if (_sectionsHost == null) return;
+                int content = 0;
+                for (int i=0;i<_sections.Count;i++)
+                {
+                    content += _sections[i].Header.Height + 4;
+                    if (_sections[i].Expanded) content += _sections[i].Body.Height + 8;
+                }
+                int wanted = _sectionsHost.Top + content + 100; // room for status/buttons
+                int minH = 380;
+                int maxH = Screen.FromControl(this).WorkingArea.Height - 40;
+                if (maxH < minH) maxH = minH;
+                int targetH = Math.Max(minH, Math.Min(wanted, maxH));
+                this.ClientSize = new Size(this.ClientSize.Width, targetH);
+            }
+            catch { }
         }
 
         private readonly AppSettings _settings;
@@ -61,6 +82,7 @@ namespace AnimatedScreenSnippets
         private uint _hkKey;
 
         private TextBox _hotkeyBox;
+        private CheckBox _frameHotkeyEnabledBox;
         private TextBox _frameHotkeyBox;
         private uint _frameHkModifiers;
         private uint _frameHkKey;
@@ -122,10 +144,10 @@ private TextBox _outputBox;
             MinimizeBox = false;
             ShowInTaskbar = false;
             TopMost = false;
-            AutoScroll = true;
+            AutoScroll = false;
             BackColor = Color.FromArgb(251, 251, 252);
-            ClientSize = new Size(760, 700);
-            MinimumSize = new Size(740, 520);
+            ClientSize = new Size(760, 440);
+            MinimumSize = new Size(640, 360);
 
             int left = 12;
             int inputLeft = 170;
@@ -133,10 +155,12 @@ private TextBox _outputBox;
 
             _sectionsHost = new Panel();
             _sectionsHost.Left = 10;
-            _sectionsHost.Top = 10;
-            _sectionsHost.Width = this.ClientSize.Width - 28;
-            _sectionsHost.Height = 600;
-            _sectionsHost.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            _sectionsHost.Top = 44;
+            _sectionsHost.Width = this.ClientSize.Width - 20;
+            _sectionsHost.Height = this.ClientSize.Height - 132;
+            _sectionsHost.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+            _sectionsHost.AutoScroll = true;
+            _sectionsHost.BackColor = this.BackColor;
             this.Controls.Add(_sectionsHost);
 
 
@@ -243,8 +267,14 @@ private TextBox _outputBox;
             lblHotkeyHint.ForeColor = Color.DimGray;
             y += 30;
 
+            _frameHotkeyEnabledBox = new CheckBox();
+            _frameHotkeyEnabledBox.Text = (_settings.Language == "ru") ? "Включить вторичную горячую клавишу" : "Enable secondary hotkey";
+            _frameHotkeyEnabledBox.Left = left; _frameHotkeyEnabledBox.Top = y; _frameHotkeyEnabledBox.Width = 420;
+            _frameHotkeyEnabledBox.Checked = _settings.FrameHotkeyEnabled;
+            y += 28;
+
             Label lblFrameHotkey = new Label();
-            lblFrameHotkey.Text = (_settings.Language == "ru") ? "Клавиша рамки:" : "Frame hotkey:";
+            lblFrameHotkey.Text = (_settings.Language == "ru") ? "Вторичная горячая клавиша:" : "Secondary hotkey:";
             lblFrameHotkey.Left = left; lblFrameHotkey.Top = y + 3; lblFrameHotkey.Width = 150;
 
             _frameHotkeyBox = new TextBox();
@@ -252,12 +282,15 @@ private TextBox _outputBox;
             _frameHotkeyBox.ReadOnly = true;
             _frameHotkeyBox.Text = AppSettings.HotkeyText(_frameHkModifiers, _frameHkKey);
             _frameHotkeyBox.KeyDown += FrameHotkeyBox_KeyDown;
+            _frameHotkeyBox.Enabled = _frameHotkeyEnabledBox.Checked;
 
             Label lblFrameHotkeyHint = new Label();
-            lblFrameHotkeyHint.Text = (_settings.Language == "ru") ? "Старт/стоп, когда рамка в фокусе (по умолч.: Space)." : "Start/stop while frame is focused (default: Space).";
+            lblFrameHotkeyHint.Text = (_settings.Language == "ru") ? "Работает когда рамка в фокусе (по умолч.: Space)." : "Works when frame is focused (default: Space).";
             lblFrameHotkeyHint.Left = inputLeft + 236; lblFrameHotkeyHint.Top = y + 3; lblFrameHotkeyHint.Width = 320;
             lblFrameHotkeyHint.ForeColor = Color.DimGray;
             y += 30;
+
+            _frameHotkeyEnabledBox.CheckedChanged += (s2, e2) => { _frameHotkeyBox.Enabled = _frameHotkeyEnabledBox.Checked; };
 
             Label lblMoveMod = new Label();
             lblMoveMod.Text = (_settings.Language == "ru") ? "Клавиша перемещения:" : "Move frame hold key:";
@@ -566,6 +599,7 @@ private TextBox _outputBox;
             _languageBox.DropDownStyle = ComboBoxStyle.DropDownList;
             _languageBox.Items.Add("English"); _languageBox.Items.Add("Русский");
             _languageBox.SelectedIndex = string.Equals(_settings.Language, "ru", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            _languageBox.SelectedIndexChanged += (s, e) => { _settings.Language = (_languageBox.SelectedIndex == 1) ? "ru" : "en"; ApplyLanguageToUi(); };
 
             Label lblPalHint = new Label();
             lblPalHint.Text = UiStrings.T(_settings.Language, "settings.paletteHint");
@@ -587,22 +621,17 @@ private TextBox _outputBox;
             _status.Left = left; _status.Top = y; _status.Width = 520; _status.Height = 20;
             _status.ForeColor = Color.Firebrick;
 
-            int formBottom = y + 70;
-            int desiredHeight = Math.Max(620, formBottom + 90);
-            int maxHeight = Screen.PrimaryScreen.WorkingArea.Height - 60;
-            if (maxHeight < 560) maxHeight = 560;
-            ClientSize = new Size(760, Math.Min(desiredHeight, maxHeight));
-
-            int btnTop = Math.Max(formBottom, ClientSize.Height - 52);
+            int btnTop = this.ClientSize.Height - 52;
             _btnSave = new Button();
             _btnSave.Text = UiStrings.T(_settings.Language, "settings.save");
-            _btnSave.Left = 500;
+            _btnSave.Left = this.ClientSize.Width - 210;
             _btnSave.Top = btnTop;
-            _btnSave.Width = 90;
-            _btnSave.Height = 32;
-            _btnSave.Font = new Font(_btnSave.Font, FontStyle.Bold);
+            _btnSave.Width = 96;
+            _btnSave.Height = 34;
+            _btnSave.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+            _btnSave.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
             _btnSave.FlatStyle = FlatStyle.Flat;
-            _btnSave.BackColor = Color.FromArgb(45, 52, 64);
+            _btnSave.BackColor = Color.FromArgb(52, 86, 139);
             _btnSave.ForeColor = Color.White;
             _btnSave.FlatAppearance.BorderSize = 0;
             _btnSave.Cursor = Cursors.Hand;
@@ -610,23 +639,27 @@ private TextBox _outputBox;
 
             _btnCancel = new Button();
             _btnCancel.Text = UiStrings.T(_settings.Language, "settings.cancel");
-            _btnCancel.Left = 598;
+            _btnCancel.Left = this.ClientSize.Width - 106;
             _btnCancel.Top = btnTop;
-            _btnCancel.Width = 90;
-            _btnCancel.Height = 32;
+            _btnCancel.Width = 96;
+            _btnCancel.Height = 34;
+            _btnCancel.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+            _btnCancel.Font = new Font("Segoe UI", 9f, FontStyle.Regular);
             _btnCancel.FlatStyle = FlatStyle.Flat;
-            _btnCancel.BackColor = Color.White;
+            _btnCancel.BackColor = Color.FromArgb(245,245,246);
             _btnCancel.ForeColor = Color.FromArgb(50, 50, 50);
             _btnCancel.FlatAppearance.BorderColor = Color.FromArgb(210, 210, 210);
             _btnCancel.Cursor = Cursors.Hand;
             _btnCancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
             _status.Top = btnTop - 24;
-            this.AutoScrollMinSize = new Size(700, btnTop + 50);
+            _status.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+            _status.Width = this.ClientSize.Width - 240;
 
             Controls.Add(lblHotkeys);
             Controls.Add(lblHotkey);
             Controls.Add(_hotkeyBox);
             Controls.Add(lblHotkeyHint);
+            Controls.Add(_frameHotkeyEnabledBox);
             Controls.Add(lblFrameHotkey);
             Controls.Add(_frameHotkeyBox);
             Controls.Add(lblFrameHotkeyHint);
@@ -847,6 +880,7 @@ private TextBox _outputBox;
                 // Hotkeys
                 t=8;
                 PlaceRow(secHotkeys, _hotkeyBox, t); t+=30;
+                Place(secHotkeys, _frameHotkeyEnabledBox, t); t+=28;
                 PlaceRow(secHotkeys, _frameHotkeyBox, t); t+=30;
                 PlaceRow(secHotkeys, _moveModifierBox, t); t+=36;
                 secHotkeys.Body.Height = t+8;
@@ -892,12 +926,43 @@ private TextBox _outputBox;
                 Place(secQuality, _captureAudioBox, t); t+=34;
                 secQuality.Body.Height = t+8;
 
+                // Place language always visible at top (outside sections)
+                try {
+                    Control lblLang = null;
+                    if (_languageBox != null && orig.ContainsKey(_languageBox)) {
+                        Point p0 = orig[_languageBox];
+                        foreach (Control c in GetAllControls(this)) { if (c is Label && orig.ContainsKey(c)) { Point p=orig[c]; if (Math.Abs(p.Y-p0.Y)<=8 && p0.X-p.X>=-40 && p0.X-p.X<600) { lblLang=c; break; } } }
+                    }
+                    if (lblLang != null) { if (lblLang.Parent!=null) lblLang.Parent.Controls.Remove(lblLang); lblLang.Left = 12; lblLang.Top = 14; this.Controls.Add(lblLang); lblLang.Visible = true; lblLang.BringToFront(); }
+                    if (_languageBox != null) { if (_languageBox.Parent!=null) _languageBox.Parent.Controls.Remove(_languageBox); _languageBox.Left = 180; _languageBox.Top = 10; this.Controls.Add(_languageBox); _languageBox.Visible = true; _languageBox.BringToFront(); }
+                } catch {}
+
                 // Hide leftover old section-title labels (replaced by collapsible headers)
                 foreach (Control c in this.Controls)
                 {
-                    if (c == _sectionsHost || c == _status || c == _btnSave || c == _btnCancel) continue;
+                    if (c == _sectionsHost || c == _status || c == _btnSave || c == _btnCancel || c == _languageBox) continue;
+                    // keep language label visible
+                    if (c is Label && c.Text != null && (c.Text.IndexOf("Language", StringComparison.OrdinalIgnoreCase) >= 0 || c.Text.IndexOf("Язык", StringComparison.OrdinalIgnoreCase) >= 0)) { c.Visible = true; continue; }
                     // old duplicate section labels etc. - hide to avoid clutter
                     try { c.Visible = false; } catch {}
+                }
+
+                // Style buttons for a cleaner look
+                foreach (Control c in GetAllControls(this))
+                {
+                    Button b = c as Button;
+                    if (b == null) continue;
+                    if (b == _btnSave || b == _btnCancel) continue;
+                    if (b == null) continue;
+                    // section headers already styled
+                    bool isSectionHeader = false;
+                    for (int i=0;i<_sections.Count;i++) if (_sections[i].Header == b) { isSectionHeader = true; break; }
+                    if (isSectionHeader) continue;
+                    b.FlatStyle = FlatStyle.Flat;
+                    b.BackColor = Color.FromArgb(248,248,249);
+                    b.ForeColor = Color.FromArgb(45,45,45);
+                    b.FlatAppearance.BorderColor = Color.FromArgb(210,210,210);
+                    b.Cursor = Cursors.Hand;
                 }
 
                 LayoutSections();
@@ -1386,6 +1451,131 @@ private Control FindButtonByTextStarts(params string[] texts)
             }
         }
 
+
+        private void ApplyLanguageToUi()
+        {
+            string lang = _settings.Language;
+            bool ru = string.Equals(lang, "ru", StringComparison.OrdinalIgnoreCase);
+            Text = UiStrings.T(lang, "settings.title");
+            if (_btnSave != null) _btnSave.Text = UiStrings.T(lang, "settings.save");
+            if (_btnCancel != null) _btnCancel.Text = UiStrings.T(lang, "settings.cancel");
+            if (_frameHotkeyEnabledBox != null) _frameHotkeyEnabledBox.Text = ru ? "Включить вторичную горячую клавишу" : "Enable secondary hotkey";
+
+            // Section titles
+            string[] secEn = new string[] { "Format & FFmpeg", "Hotkeys", "Recording", "Mouse & keystrokes", "Output & notifications", "Quality (GIF / video)" };
+            string[] secRu = new string[] { "Формат и FFmpeg", "Горячие клавиши", "Запись", "Мышь и клавиши", "Сохранение и уведомления", "Качество (GIF / видео)" };
+            for (int i = 0; i < _sections.Count && i < secEn.Length; i++)
+            {
+                _sections[i].Title = ru ? secRu[i] : secEn[i];
+                if (_sections[i].Header != null)
+                    _sections[i].Header.Text = (_sections[i].Expanded ? "▾  " : "▸  ") + _sections[i].Title;
+            }
+
+            // Bilingual text replacements for known labels/buttons/checkboxes
+            System.Collections.Generic.Dictionary<string,string> map = new System.Collections.Generic.Dictionary<string,string>();
+            System.Action<string,string> P = (en,ru2) => { if (ru) map[en]=ru2; else map[ru2]=en; };
+            P("Language:","Язык:");
+            P("Format:","Формат:");
+            P("Output format (for all recordings)","Формат вывода (для всех записей)");
+            P("FFmpeg (optional):","FFmpeg (опционально):");
+            P("Browse...","Обзор...");
+            P("Download FFmpeg","Скачать FFmpeg");
+            P("Path to ffmpeg.exe. Needed only for WebP/AVIF/WebM/AVI (GIF works without it).","Путь к ffmpeg.exe. Нужен только для WebP/AVIF/WebM/AVI (GIF работает без него).");
+            P("Quality preset:","Пресет качества:");
+            P("Applies FPS/scale/colors/encoder (or video quality).","Применяет FPS/масштаб/цвета/кодировщик (или качество видео).");
+            P("Keep frame after recording","Оставлять рамку после записи");
+            P("Start recording immediately after selection","Начать запись сразу после выделения");
+            P("Recording FPS:","FPS записи:");
+            P("GIF quality/speed balance. 12-20 is usually enough.","Баланс качества/скорости GIF. Обычно хватает 12-20.");
+            P("Max recording time:","Макс. время записи:");
+            P("seconds","секунд");
+            P("Auto-stops when limit is reached.","Авто-стоп при достижении лимита.");
+            P("Scale:","Масштаб:");
+            P("GIF colors:","Цвета GIF:");
+            P("Encoder:","Кодировщик:");
+            P("GIF palette:","Палитра GIF:");
+            P("Video quality (WebP/AVIF/WebM/AVI):","Качество видео (WebP/AVIF/WebM/AVI):");
+            P("Higher = better quality and larger file.","Выше = лучше качество и больше файл.");
+            P("FFmpeg path","Путь FFmpeg");
+            P("Capture audio (WebM/AVI)","Записывать звук (WebM/AVI)");
+            P("Uses default Windows playback device (WASAPI loopback). WebM/AVI only.","Использует устройство воспроизведения Windows по умолчанию (WASAPI loopback). Только WebM/AVI.");
+            P("Show frame while recording","Показывать рамку во время записи");
+            P("Capture mouse cursor","Записывать курсор мыши");
+            P("Record mouse cursor","Записывать курсор мыши");
+            P("Show mouse click effects","Показывать эффекты кликов мыши");
+            P("Show mouse click effects","Показывать клики мыши");
+            P("Highlight keystrokes","Показывать нажатия клавиш");
+            P("Output folder:","Папка сохранения:");
+            P("Open folder","Открыть папку");
+            P("All recordings are saved here.","Все записи сохраняются сюда.");
+            P("Notification sound:","Звук уведомления:");
+            P("Test","Тест");
+            P("Play sound when recording starts","Звук при старте записи");
+            P("Play sound when recording ends","Звук при завершении записи");
+            P("Hotkeys","Горячие клавиши");
+            P("Record hotkey:","Горячая клавиша записи:");
+            P("Global hotkey (works anywhere).","Глобальная горячая клавиша (работает везде).");
+            P("Enable secondary hotkey","Включить вторичную горячую клавишу");
+            P("Secondary hotkey:","Вторичная горячая клавиша:");
+            P("Works when frame is focused (default: Space).","Работает когда рамка в фокусе (по умолч.: Space).");
+            P("Works when selection/recording frame is focused.","Работает когда рамка выделения/записи в фокусе.");
+            P("Move frame hold:","Клавиша для перемещения:");
+            P("Hold this key and drag inside frame to move it.","Удерживайте эту клавишу и тащите внутри рамки для перемещения.");
+            P("Recording","Запись");
+            P("Mouse & keys","Мышь и клавиши");
+            P("Output & notifications","Сохранение и уведомления");
+            P("GIF quality","Качество GIF");
+            P("Quality","Качество");
+            P("Use stable GDI+ encoder","Использовать стабильный GDI+ кодировщик");
+            P("Dither (smoother gradients)","Дизеринг (плавнее градиенты)");
+            P("Frame hotkey:","Горячая клавиша рамки:");
+            P("Key overlay:","Позиция клавиш:");
+            P("Key indicator size:","Размер индикатора клавиш:");
+            P("Click color:","Цвет клика:");
+            P("Choose...","Выбрать...");
+            P("Auto-stop at max time","Авто-стоп по лимиту");
+            P("Recording FPS:","FPS записи:");
+            P("30 fps is a good default. 60 fps = smoother but larger files.","30 fps - хороший дефолт. 60 fps = плавнее, но файлы больше.");
+            P("Max recording time:","Макс. время записи:");
+            P("Auto-stops capturing at this limit (you can still save).","Авто-стоп при достижении лимита (можно сохранить).");
+            P("Scale:","Масштаб:");
+            P("Smaller scale = smaller file (recorded in lower resolution).","Меньший масштаб = меньше файл (запись в меньшем разрешении).");
+            P("GIF colors:","Цвета GIF:");
+            P("Fewer colors = smaller file (can look worse).","Меньше цветов = меньше файл (может выглядеть хуже).");
+            P("Encoder:","Кодировщик:");
+            P("Palette:","Палитра:");
+            P("Custom encoder only. Per-frame may flicker.","Только для Custom. Per-frame может мерцать.");
+            P("GDI+ is simpler but usually larger/less efficient.","GDI+ проще, но обычно больше/менее эффективный файл.");
+            P("Notification sound:","Звук уведомления:");
+            P("Output folder:","Папка сохранения:");
+            P("Choose where recordings are saved.","Выберите, куда сохранять записи.");
+            P("Choose where GIFs are saved.","Выберите, куда сохранять GIF.");
+            P("Click the box and press a key combo (e.g. Ctrl+Shift+R).","Кликните по полю и нажмите комбинацию (например Ctrl+Shift+R).");
+            P("Record hotkey:","Горячая клавиша записи:");
+            P("Browse...","Обзор...");
+            P("Test","Тест");
+            P("Save","Сохранить");
+            P("Cancel","Отмена");
+            P("Global: Start/Stop (or open selection when no frame)","Глобально: Старт/Стоп (или выделение, если нет рамки)");
+            P("Max recording length","Макс. длительность записи");
+            P("Hide in tray after selection","Скрывать в трей после выделения");
+            P("Play sound when recording starts/ends","Звук при старте/окончании записи");
+
+
+            foreach (Control c in GetAllControls(this))
+            {
+                if (c == _languageBox) continue;
+                string t = c.Text;
+                if (string.IsNullOrEmpty(t)) continue;
+                string repl;
+                if (map.TryGetValue(t, out repl)) c.Text = repl;
+                // also handle labels that include trailing spaces/variants
+            }
+
+            // Some specific controls use UiStrings keys
+            // refresh ffmpeg status text
+            try { if (_ffmpegStatusLabel != null) _ffmpegStatusLabel.Text = GetFfmpegStatusText(_ffmpegPathBox != null ? _ffmpegPathBox.Text : ""); } catch {}
+        }
         private void BrowseFfmpeg()
         {
             try
@@ -1781,6 +1971,7 @@ private Control FindButtonByTextStarts(params string[] texts)
 
             _settings.HotkeyModifiers = _hkModifiers;
             _settings.HotkeyKey = _hkKey;
+            _settings.FrameHotkeyEnabled = _frameHotkeyEnabledBox != null && _frameHotkeyEnabledBox.Checked;
             _settings.FrameHotkeyModifiers = _frameHkModifiers;
             _settings.FrameHotkeyKey = _frameHkKey;
             _settings.MoveFrameModifier = _moveModifierBox != null && _moveModifierBox.SelectedItem != null ? _moveModifierBox.SelectedItem.ToString() : AppSettings.NormalizeMoveFrameModifier(_settings.MoveFrameModifier);

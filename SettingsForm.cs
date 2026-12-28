@@ -21,16 +21,17 @@ namespace AnimatedScreenSnippets
             h.TextAlign = ContentAlignment.MiddleLeft;
             h.FlatStyle = FlatStyle.Flat;
             h.FlatAppearance.BorderSize = 0;
-            h.BackColor = Color.FromArgb(238,239,242);
-            h.ForeColor = Color.FromArgb(40,40,40);
-            h.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            h.BackColor = SystemColors.Control;
+            h.ForeColor = SystemColors.ControlText;
+            h.Font = new Font(Font, FontStyle.Bold);
+            h.Tag = "sectionHeader";
             h.Text = (expanded ? "▾  " : "▸  ") + title;
             h.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             h.Click += (s,e) => { sec.Expanded = !sec.Expanded; h.Text = (sec.Expanded ? "▾  " : "▸  ") + sec.Title; sec.Body.Visible = sec.Expanded; LayoutSections(); FitToContent(); };
             Panel body = new Panel();
             body.Height = bodyHeight;
             body.Visible = expanded;
-            body.BackColor = Color.FromArgb(250,250,251);
+            body.BackColor = SystemColors.Control;
             body.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             sec.Header = h; sec.Body = body;
             _sections.Add(sec);
@@ -39,6 +40,120 @@ namespace AnimatedScreenSnippets
             return sec;
         }
 
+
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        private void ApplyDarkTitleBar(bool dark)
+        {
+            try
+            {
+                if (!dark) return;
+                int v = 1;
+                if (DwmSetWindowAttribute(this.Handle, 20, ref v, sizeof(int)) != 0)
+                    DwmSetWindowAttribute(this.Handle, 19, ref v, sizeof(int));
+            }
+            catch { }
+        }
+
+        private static bool IsWindowsDarkMode()
+        {
+            try
+            {
+                object v = Microsoft.Win32.Registry.GetValue(
+                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    "AppsUseLightTheme", 1);
+                if (v is int) return ((int)v) == 0;
+            }
+            catch { }
+            return false;
+        }
+
+        private void ApplyThemeColors(bool dark)
+        {
+            Color back = dark ? Color.FromArgb(32, 32, 32) : SystemColors.Control;
+            Color panel = dark ? Color.FromArgb(43, 43, 43) : SystemColors.Control;
+            Color text = dark ? Color.FromArgb(240, 240, 240) : SystemColors.ControlText;
+            Color muted = dark ? Color.FromArgb(170, 170, 170) : Color.DimGray;
+            Color input = dark ? Color.FromArgb(51, 51, 51) : SystemColors.Window;
+            Color inputText = dark ? Color.FromArgb(240, 240, 240) : SystemColors.WindowText;
+            Color btn = dark ? Color.FromArgb(58, 58, 58) : SystemColors.Control;
+            this.BackColor = back;
+            this.ForeColor = text;
+            ApplyThemeToControl(this, back, panel, text, muted, input, inputText, btn, dark);
+            ApplyDarkTitleBar(dark);
+        }
+
+        private void ApplyThemeToControl(Control root, Color back, Color panel, Color text, Color muted, Color input, Color inputText, Color btn, bool dark)
+        {
+            if (root == null) return;
+            foreach (Control c in root.Controls)
+            {
+                if (c is TextBox)
+                {
+                    c.BackColor = input; c.ForeColor = inputText;
+                    try { ((TextBox)c).BorderStyle = dark ? BorderStyle.FixedSingle : BorderStyle.Fixed3D; } catch { }
+                }
+                else if (c is ComboBox)
+                {
+                    var cb = (ComboBox)c;
+                    cb.BackColor = input; cb.ForeColor = inputText;
+                    try { cb.FlatStyle = dark ? FlatStyle.Flat : FlatStyle.Standard; } catch { }
+                }
+                else if (c is NumericUpDown)
+                {
+                    c.BackColor = input; c.ForeColor = inputText;
+                }
+                else if (c is Button)
+                {
+                    bool isHeader = (c.Tag as string) == "sectionHeader";
+                    var bb = (Button)c;
+                    if (isHeader)
+                    {
+                        bb.BackColor = dark ? Color.FromArgb(45,45,45) : Color.FromArgb(236,236,236);
+                        bb.ForeColor = text;
+                        bb.FlatStyle = FlatStyle.Flat;
+                        bb.FlatAppearance.BorderSize = 0;
+                        bb.FlatAppearance.MouseOverBackColor = dark ? Color.FromArgb(60,60,60) : Color.FromArgb(225,225,225);
+                        bb.FlatAppearance.MouseDownBackColor = dark ? Color.FromArgb(70,70,70) : Color.FromArgb(215,215,215);
+                    }
+                    else
+                    {
+                        bb.BackColor = btn; bb.ForeColor = text;
+                        bb.FlatStyle = dark ? FlatStyle.Flat : FlatStyle.Standard;
+                        if (dark) { try { bb.FlatAppearance.BorderColor = Color.FromArgb(90,90,90); } catch { } }
+                    }
+                }
+                else if (c is Label)
+                {
+                    if (c == _status) { c.BackColor = Color.Transparent; }
+                    else
+                    {
+                        c.ForeColor = (c.ForeColor == Color.DimGray || c.ForeColor == SystemColors.GrayText || c.ForeColor == muted) ? muted : text;
+                        c.BackColor = Color.Transparent;
+                    }
+                }
+                else if (c is CheckBox)
+                {
+                    c.ForeColor = text; c.BackColor = Color.Transparent;
+                }
+                else if (c is Panel)
+                {
+                    c.BackColor = panel; c.ForeColor = text;
+                }
+                else
+                {
+                    c.BackColor = back; c.ForeColor = text;
+                }
+                if (c.HasChildren) ApplyThemeToControl(c, back, panel, text, muted, input, inputText, btn, dark);
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try { ApplyDarkTitleBar(IsWindowsDarkMode()); } catch { }
+        }
         private void LayoutSections()
         {
             if (_sectionsHost == null) return;
@@ -145,7 +260,7 @@ private TextBox _outputBox;
             ShowInTaskbar = false;
             TopMost = false;
             AutoScroll = false;
-            BackColor = Color.FromArgb(251, 251, 252);
+            BackColor = SystemColors.Control;
             ClientSize = new Size(760, 440);
             MinimumSize = new Size(640, 360);
 
@@ -160,7 +275,7 @@ private TextBox _outputBox;
             _sectionsHost.Height = this.ClientSize.Height - 132;
             _sectionsHost.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
             _sectionsHost.AutoScroll = true;
-            _sectionsHost.BackColor = this.BackColor;
+            _sectionsHost.BackColor = SystemColors.Control;
             this.Controls.Add(_sectionsHost);
 
 
@@ -550,7 +665,7 @@ private TextBox _outputBox;
 
             _captureAudioBox = new CheckBox();
             _captureAudioBox.Text = (_settings.Language == "ru") ? "Записывать звук (системный)" : "Capture audio (system)";
-            _captureAudioBox.Left = inputLeft + 180; _captureAudioBox.Top = y + 1; _captureAudioBox.Width = 220;
+            _captureAudioBox.Left = left; _captureAudioBox.Top = y + 1; _captureAudioBox.Width = 320;
             _captureAudioBox.Checked = true;
             Controls.Add(_captureAudioBox);
             y += 30;
@@ -966,6 +1081,7 @@ private TextBox _outputBox;
                 }
 
                 LayoutSections();
+                ApplyThemeColors(IsWindowsDarkMode());
             }
             catch { }
         }

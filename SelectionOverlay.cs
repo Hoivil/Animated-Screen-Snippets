@@ -171,6 +171,7 @@ namespace AnimatedScreenSnippets
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.None;
             g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
             // Draw darkened background
             g.DrawImageUnscaled(_darkened, 0, 0);

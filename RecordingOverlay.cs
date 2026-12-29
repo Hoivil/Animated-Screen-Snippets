@@ -773,17 +773,14 @@ namespace AnimatedScreenSnippets
         private void SyncToRect()
         {
             UpdateButtonScale();
-            int extraTop = 72; // room for buttons/dimensions above frame
-            int extraBottom = 72; // room for hint below frame
-            int extraSides = Math.Max(60, (760 - _recordRectScreen.Width) / 2); // ensure hint fits regardless of frame size
-            Rectangle outer = new Rectangle(
-                _recordRectScreen.X - _pad - extraSides,
-                _recordRectScreen.Y - _pad - extraTop,
-                _recordRectScreen.Width + (_pad + extraSides) * 2,
-                _recordRectScreen.Height + _pad * 2 + extraTop + extraBottom);
+            Rectangle vs = SystemInformation.VirtualScreen;
+            if (Bounds != vs) Bounds = vs;
 
-            Bounds = outer;
-            _recordRectLocal = new Rectangle(_pad + extraSides, _pad + extraTop, _recordRectScreen.Width, _recordRectScreen.Height);
+            _recordRectLocal = new Rectangle(
+                _recordRectScreen.X - vs.X,
+                _recordRectScreen.Y - vs.Y,
+                _recordRectScreen.Width,
+                _recordRectScreen.Height);
 
             // Width label rect (above frame, centered)
             _widthLabelRectLocal = new Rectangle(_recordRectLocal.Left + (_recordRectLocal.Width / 2) - 40, _recordRectLocal.Top - 26, 80, 22);

@@ -25,6 +25,8 @@ namespace AnimatedScreenSnippets
         private readonly System.Threading.Timer _timer;
         private readonly Stopwatch _sw;
         private readonly int _frameDelayMs;
+        private double _playbackSpeed = 1.0;
+        public double PlaybackSpeed { get { return _playbackSpeed; } set { _playbackSpeed = value; } }
         private readonly int _maxFrames;
         private readonly int _scalePercent;
         private readonly int _gifColors;
@@ -430,9 +432,11 @@ namespace AnimatedScreenSnippets
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
             int[] delays = BuildFrameDelaysHundredths(timesCopy, framesCopy.Count, _frameDelayMs);
+            double speed = (PlaybackSpeed > 0.01) ? PlaybackSpeed : 1.0;
             for (int i = 0; i < framesCopy.Count; i++)
             {
                 int delay = (i < delays.Length) ? delays[i] : Math.Max(2, _frameDelayMs / 10);
+                delay = (int)Math.Round(delay / speed);
                 if (delay < 2) delay = 2;
                 PatchFrameDelay(framesCopy[i], delay);
             }
@@ -577,6 +581,8 @@ namespace AnimatedScreenSnippets
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
             int[] delays = BuildFrameDelaysHundredths(timesCopy, framesCopy.Count, _frameDelayMs);
+            double speed = (PlaybackSpeed > 0.01) ? PlaybackSpeed : 1.0;
+            for (int i = 0; i < delays.Length; i++) { delays[i] = (int)Math.Round(delays[i] / speed); if (delays[i] < 2) delays[i] = 2; }
 
             ImageCodecInfo gifEncoder = GetEncoder(ImageFormat.Gif);
             if (gifEncoder == null)

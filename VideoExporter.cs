@@ -11,10 +11,15 @@ namespace AnimatedScreenSnippets
     {
         public static void ExportWithFfmpeg(string ffmpegPath, List<string> framePaths, List<long> frameTimesMs, string outputPath, string format, string quality, int fps)
         {
-            ExportWithFfmpeg(ffmpegPath, framePaths, frameTimesMs, outputPath, format, quality, fps, null);
+            ExportWithFfmpeg(ffmpegPath, framePaths, frameTimesMs, outputPath, format, quality, fps, null, 1.0);
         }
 
         public static void ExportWithFfmpeg(string ffmpegPath, List<string> framePaths, List<long> frameTimesMs, string outputPath, string format, string quality, int fps, string audioPath)
+        {
+            ExportWithFfmpeg(ffmpegPath, framePaths, frameTimesMs, outputPath, format, quality, fps, audioPath, 1.0);
+        }
+
+        public static void ExportWithFfmpeg(string ffmpegPath, List<string> framePaths, List<long> frameTimesMs, string outputPath, string format, string quality, int fps, string audioPath, double playbackSpeed)
         {
             if (framePaths == null || framePaths.Count == 0) throw new InvalidOperationException("No frames captured.");
             if (string.IsNullOrEmpty(ffmpegPath) || !File.Exists(ffmpegPath)) throw new FileNotFoundException("FFmpeg not found.", ffmpegPath);
@@ -29,8 +34,10 @@ namespace AnimatedScreenSnippets
 
             try
             {
-                WriteConcatFile(concatPath, framePaths, frameTimesMs, fps);
-                string args = BuildArgs(concatPath, outputPath, fmt, q, fps, audioPath);
+                double speed = playbackSpeed;
+                if (speed < 0.25) speed = 0.25; if (speed > 4.0) speed = 4.0;
+                WriteConcatFile(concatPath, framePaths, frameTimesMs, fps, speed);
+                string args = BuildArgs(concatPath, outputPath, fmt, q, fps, audioPath, speed);
 
                 ProcessStartInfo psi = new ProcessStartInfo();
                 psi.FileName = ffmpegPath;
@@ -92,6 +99,11 @@ namespace AnimatedScreenSnippets
 
         private static void WriteConcatFile(string concatPath, List<string> framePaths, List<long> frameTimesMs, int fps)
         {
+            WriteConcatFile(concatPath, framePaths, frameTimesMs, fps, 1.0);
+        }
+
+        private static void WriteConcatFile(string concatPath, List<string> framePaths, List<long> frameTimesMs, int fps, double playbackSpeed)
+        {
             // Use concat demuxer with durations.
             // fps is fallback if timings missing.
             List<double> durations = new List<double>();
@@ -108,6 +120,8 @@ namespace AnimatedScreenSnippets
                 {
                     d = 1.0 / Math.Max(1, fps);
                 }
+                if (playbackSpeed > 0.01) d = d / playbackSpeed;
+                if (d < 0.01) d = 0.01;
                 durations.Add(d);
             }
 
@@ -129,11 +143,12 @@ namespace AnimatedScreenSnippets
             File.WriteAllText(concatPath, sb.ToString(), new UTF8Encoding(false));
         }
 
-        private static string BuildArgs(string concatPath, string outputPath, string fmt, string quality, int fps, string audioPath)
+        private static string BuildArgs(string concatPath, string outputPath, string fmt, string quality, int fps, string audioPath, double playbackSpeed)
         {
             string input = "-y -hide_banner -loglevel error -f concat -safe 0 -i " + Q(concatPath);
             bool hasAudio = !string.IsNullOrEmpty(audioPath) && File.Exists(audioPath);
             string audioIn = hasAudio ? " -i " + Q(audioPath) : "";
+            string audioSpeedFilter = BuildAtempoFilter(playbackSpeed);
             string vf = "-vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2\""; // ensure even dims for yuv420p
             string q = (quality ?? "medium").Trim().ToLowerInvariant();
 
@@ -153,20 +168,33 @@ namespace AnimatedScreenSnippets
             {
                 int crf = q == "low" ? 38 : (q == "high" ? 24 : 32);
                 string b = q == "low" ? "500k" : (q == "high" ? "2M" : "1M");
-                string audio = hasAudio ? " -map 0:v:0 -map 1:a:0 -c:a libopus -b:a 128k -shortest" : " -an";
+                string audio = hasAudio ? " -map 0:v:0 -map 1:a:0 -c:a libopus -b:a 128k" + audioSpeedFilter + " -shortest" : " -an";
                 return input + audioIn + " " + vf + " -c:v libvpx-vp9 -crf " + crf + " -b:v " + b + " -pix_fmt yuv420p" + audio + " " + Q(outputPath);
             }
             if (fmt == "avi")
             {
                 int qv = q == "low" ? 8 : (q == "high" ? 2 : 4);
                 // mjpeg is widely compatible
-                string audio = hasAudio ? " -map 0:v:0 -map 1:a:0 -c:a mp3 -b:a 160k -shortest" : " -an";
+                string audio = hasAudio ? " -map 0:v:0 -map 1:a:0 -c:a mp3 -b:a 160k" + audioSpeedFilter + " -shortest" : " -an";
                 return input + audioIn + " " + vf + " -c:v mjpeg -q:v " + qv + " -pix_fmt yuvj420p" + audio + " " + Q(outputPath);
             }
 
             // fallback
             int crfDef = q == "low" ? 35 : (q == "high" ? 23 : 28);
             return input + " " + vf + " -an -c:v libx264 -crf " + crfDef + " -pix_fmt yuv420p " + Q(outputPath);
+        }
+
+        private static string BuildAtempoFilter(double speed)
+        {
+            if (speed <= 0.01) speed = 1.0;
+            if (Math.Abs(speed - 1.0) < 0.001) return "";
+            // atempo supports 0.5..2.0 per filter; chain if needed
+            List<string> parts = new List<string>();
+            double remaining = speed;
+            while (remaining > 2.0 + 0.001) { parts.Add("atempo=2.0"); remaining /= 2.0; }
+            while (remaining < 0.5 - 0.001) { parts.Add("atempo=0.5"); remaining /= 0.5; }
+            parts.Add("atempo=" + remaining.ToString("0.###", CultureInfo.InvariantCulture));
+            return " -af \"" + string.Join(",", parts.ToArray()) + "\"";
         }
 
         private static string Q(string s)

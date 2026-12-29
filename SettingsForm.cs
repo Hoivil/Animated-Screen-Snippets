@@ -206,6 +206,7 @@ namespace AnimatedScreenSnippets
         private bool _handlingFormatChange;
         private string _lastFormat = "gif";
         private ComboBox _fpsBox;
+        private ComboBox _speedBox;
         private NumericUpDown _durationBox;
         private ComboBox _soundBox;
         private ComboBox _scaleBox;
@@ -461,6 +462,18 @@ private TextBox _outputBox;
             _fpsBox.Left = inputLeft; _fpsBox.Top = y; _fpsBox.Width = 80;
             _fpsBox.DropDownStyle = ComboBoxStyle.DropDownList;
             _fpsBox.Items.Add("10"); _fpsBox.Items.Add("15"); _fpsBox.Items.Add("24"); _fpsBox.Items.Add("30"); _fpsBox.Items.Add("60");
+
+            Label lblSpeed = new Label();
+            lblSpeed.Text = (_settings.Language == "ru") ? "Скорость воспроизв.:" : "Playback speed:";
+            lblSpeed.Left = left; lblSpeed.Top = y + 30 + 3; lblSpeed.Width = 150;
+
+            _speedBox = new ComboBox();
+            _speedBox.Left = inputLeft; _speedBox.Top = y + 30; _speedBox.Width = 80;
+            _speedBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _speedBox.Items.Add("0.5x"); _speedBox.Items.Add("1x"); _speedBox.Items.Add("1.5x"); _speedBox.Items.Add("2x"); _speedBox.Items.Add("3x"); _speedBox.Items.Add("4x");
+            string sp = _settings.PlaybackSpeed.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            _speedBox.SelectedItem = (sp == "0.5" ? "0.5x" : sp == "1.5" ? "1.5x" : sp == "2" ? "2x" : sp == "3" ? "3x" : sp == "4" ? "4x" : "1x");
+            if (_speedBox.SelectedIndex < 0) _speedBox.SelectedItem = "1x";
             SelectFps(settings.Fps);
 
             Label lblFpsHint = new Label();
@@ -780,6 +793,8 @@ private TextBox _outputBox;
             Controls.Add(lblFrameHotkeyHint);
             Controls.Add(lblRec);
             Controls.Add(lblFps);
+            Controls.Add(lblSpeed);
+            Controls.Add(_speedBox);
             Controls.Add(_fpsBox);
             Controls.Add(lblFpsHint);
             Controls.Add(lblDur);
@@ -904,12 +919,12 @@ private TextBox _outputBox;
             {
                 if (_sectionsHost == null) return;
 
-                UiSection secFormat = MakeSection((_settings.Language=="ru"?"Формат и FFmpeg":"Format & FFmpeg"), false, 120);
+                UiSection secFormat = MakeSection((_settings.Language=="ru"?"Формат и FFmpeg":"Format & FFmpeg"), true, 120);
                 UiSection secHotkeys = MakeSection((_settings.Language=="ru"?"Горячие клавиши":"Hotkeys"), false, 150);
+                UiSection secQuality = MakeSection((_settings.Language=="ru"?"Качество":"Quality"), false, 230);
                 UiSection secRecording = MakeSection((_settings.Language=="ru"?"Запись":"Recording"), false, 160);
                 UiSection secMouse = MakeSection((_settings.Language=="ru"?"Мышь и клавиши":"Mouse & keys"), false, 160);
                 UiSection secOutput = MakeSection((_settings.Language=="ru"?"Сохранение и уведомления":"Output & notifications"), false, 180);
-                UiSection secQuality = MakeSection((_settings.Language=="ru"?"Качество":"Quality"), false, 230);
 
                 System.Collections.Generic.Dictionary<Control, Point> orig = new System.Collections.Generic.Dictionary<Control, Point>();
                 foreach (Control c in GetAllControls(this)) { try { orig[c] = new Point(c.Left, c.Top); } catch {} }
@@ -1578,8 +1593,8 @@ private Control FindButtonByTextStarts(params string[] texts)
             if (_frameHotkeyEnabledBox != null) _frameHotkeyEnabledBox.Text = ru ? "Включить вторичную горячую клавишу" : "Enable secondary hotkey";
 
             // Section titles
-            string[] secEn = new string[] { "Format & FFmpeg", "Hotkeys", "Recording", "Mouse & keystrokes", "Output & notifications", "Quality (GIF / video)" };
-            string[] secRu = new string[] { "Формат и FFmpeg", "Горячие клавиши", "Запись", "Мышь и клавиши", "Сохранение и уведомления", "Качество (GIF / видео)" };
+            string[] secEn = new string[] { "Format & FFmpeg", "Hotkeys", "Quality (GIF / video)", "Recording", "Mouse & keystrokes", "Output & notifications" };
+            string[] secRu = new string[] { "Формат и FFmpeg", "Горячие клавиши", "Качество (GIF / видео)", "Запись", "Мышь и клавиши", "Сохранение и уведомления" };
             for (int i = 0; i < _sections.Count && i < secEn.Length; i++)
             {
                 _sections[i].Title = ru ? secRu[i] : secEn[i];
@@ -1673,7 +1688,8 @@ private Control FindButtonByTextStarts(params string[] texts)
             P("Save","Сохранить");
             P("Cancel","Отмена");
             P("Global: Start/Stop (or open selection when no frame)","Глобально: Старт/Стоп (или выделение, если нет рамки)");
-            P("Max recording length","Макс. длительность записи");
+            P("Max recording length","Макс. длительность записи")
+            P("Playback speed:","Скорость воспроизведения:");;
             P("Hide in tray after selection","Скрывать в трей после выделения");
             P("Play sound when recording starts/ends","Звук при старте/окончании записи");
 
@@ -2092,6 +2108,7 @@ private Control FindButtonByTextStarts(params string[] texts)
             _settings.FrameHotkeyKey = _frameHkKey;
             _settings.MoveFrameModifier = _moveModifierBox != null && _moveModifierBox.SelectedItem != null ? _moveModifierBox.SelectedItem.ToString() : AppSettings.NormalizeMoveFrameModifier(_settings.MoveFrameModifier);
             _settings.Fps = fps;
+            try { string sv = _speedBox != null && _speedBox.SelectedItem != null ? _speedBox.SelectedItem.ToString().Replace("x","") : "1"; double spd; if (double.TryParse(sv, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out spd)) _settings.PlaybackSpeed = spd; else _settings.PlaybackSpeed = 1.0; } catch { _settings.PlaybackSpeed = 1.0; }
             _settings.MaxDurationSeconds = maxDur;
             _settings.NotificationSound = sound;
             _settings.OutputFolder = outFolder;

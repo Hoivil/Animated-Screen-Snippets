@@ -33,6 +33,7 @@ namespace AnimatedScreenSnippets
         public string OutputFormat { get; set; } // gif, webp, avif, webm, avi
         public string FfmpegPath { get; set; }
         public string VideoQuality { get; set; } // Low, Medium, High (for non-GIF)
+        public double PlaybackSpeed { get; set; } // 0.25..4.0
         public bool CaptureAudioWebm { get; set; }
         public bool CaptureAudioAvi { get; set; }
         public bool ShowKeystrokes { get; set; }
@@ -67,6 +68,7 @@ namespace AnimatedScreenSnippets
             OutputFormat = "webp";
             FfmpegPath = "";
             VideoQuality = "Medium";
+            PlaybackSpeed = 1.0;
             CaptureAudioWebm = true;
             CaptureAudioAvi = true;
             ShowKeystrokes = false;
@@ -183,6 +185,8 @@ namespace AnimatedScreenSnippets
                         s.FfmpegPath = val ?? "";
                     else if (string.Equals(key, "VideoQuality", StringComparison.OrdinalIgnoreCase))
                         s.VideoQuality = NormalizeVideoQuality(val);
+                    else if (string.Equals(key, "PlaybackSpeed", StringComparison.OrdinalIgnoreCase))
+                        s.PlaybackSpeed = ParseDouble(val, s.PlaybackSpeed);
                     else if (string.Equals(key, "CaptureAudioWebm", StringComparison.OrdinalIgnoreCase))
                         s.CaptureAudioWebm = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                     else if (string.Equals(key, "CaptureAudioAvi", StringComparison.OrdinalIgnoreCase))
@@ -399,6 +403,13 @@ namespace AnimatedScreenSnippets
             Keys k = (Keys)key;
             s += k.ToString();
             return s;
+        }
+
+        private static double ParseDouble(string s, double def)
+        {
+            try { double v; if (double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) return v; } catch { }
+            try { double v; if (double.TryParse(s, out v)) return v; } catch { }
+            return def;
         }
 
         private static uint ParseUInt(string s, uint def)

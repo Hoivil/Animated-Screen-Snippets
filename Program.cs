@@ -937,7 +937,7 @@ namespace AnimatedScreenSnippets
                     bool hasAudio = (fmt == "webm" || fmt == "avi") && !string.IsNullOrEmpty(audioPath) && File.Exists(audioPath) && new FileInfo(audioPath).Length > 1024;
                     try
                     {
-                        VideoExporter.ExportWithFfmpeg(ffmpeg, frames, times, path, fmt, _settings.VideoQuality, _settings.Fps, hasAudio ? audioPath : null);
+                        VideoExporter.ExportWithFfmpeg(ffmpeg, frames, times, path, fmt, _settings.VideoQuality, _settings.Fps, hasAudio ? audioPath : null, _settings.PlaybackSpeed);
                     }
                     finally
                     {

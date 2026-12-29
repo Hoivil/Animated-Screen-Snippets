@@ -783,50 +783,59 @@ namespace AnimatedScreenSnippets
                 _recordRectScreen.Height);
 
             // Width label rect (above frame, centered)
-            _widthLabelRectLocal = new Rectangle(_recordRectLocal.Left + (_recordRectLocal.Width / 2) - 40, _recordRectLocal.Top - 26, 80, 22);
-            if (_widthLabelRectLocal.Y < 0) _widthLabelRectLocal = new Rectangle(_widthLabelRectLocal.X, _recordRectLocal.Top + 2, 80, 22);
+            int wLabelW = 160;
+            _widthLabelRectLocal = new Rectangle(_recordRectLocal.Left + (_recordRectLocal.Width / 2) - (wLabelW / 2), _recordRectLocal.Top - 26, wLabelW, 22);
+            if (_widthLabelRectLocal.Y < 0) _widthLabelRectLocal = new Rectangle(_widthLabelRectLocal.X, _recordRectLocal.Top + 2, wLabelW, 22);
 
             // Height label rect (left or right of frame)
-            int hLabelX = _recordRectLocal.Left - 42;
+            int hLabelX = _recordRectLocal.Left - 56;
             if (hLabelX < 2)
             {
                 hLabelX = _recordRectLocal.Right + 6;
             }
-            _heightLabelRectLocal = new Rectangle(hLabelX, _recordRectLocal.Top + (_recordRectLocal.Height / 2) - 30, 40, 60);
+            _heightLabelRectLocal = new Rectangle(hLabelX, _recordRectLocal.Top + (_recordRectLocal.Height / 2) - 30, 54, 60);
 
             Rectangle borderOuter = new Rectangle(_recordRectLocal.X - _pad, _recordRectLocal.Y - _pad, _recordRectLocal.Width + _pad * 2, _recordRectLocal.Height + _pad * 2);
             Rectangle inner = new Rectangle(_recordRectLocal.X, _recordRectLocal.Y, _recordRectLocal.Width, _recordRectLocal.Height);
-            int hintW = 760;
-            int hintH = 64;
+            int hintW = Math.Min(620, Math.Max(260, _recordRectLocal.Width + 120));
+            int hintH = 28;
             int hintX = _recordRectLocal.Left + (_recordRectLocal.Width - hintW) / 2;
-            Rectangle hintRect = new Rectangle(hintX, _recordRectLocal.Bottom + 2, hintW, hintH);
+            Rectangle hintRect = new Rectangle(hintX, _recordRectLocal.Bottom + 4, hintW, hintH);
 
             Region rgn = new Region(borderOuter);
             rgn.Exclude(inner);
             rgn.Union(_widthLabelRectLocal);
             rgn.Union(_heightLabelRectLocal);
-            rgn.Union(hintRect);
+            if (!_dragging && !_resizing)
+                rgn.Union(hintRect);
 
-            // Button row
-            foreach (Rectangle br in AllButtonRects())
+            // Button row (skip during drag/resize to reduce jitter)
+            if (!_dragging && !_resizing)
             {
-                Rectangle rr = br;
-                rr.Inflate(2, 2);
-                rgn.Union(rr);
+                foreach (Rectangle br in AllButtonRects())
+                {
+                    Rectangle rr = br;
+                    rr.Inflate(2, 2);
+                    rgn.Union(rr);
+                }
             }
 
-            // Areas for move arrows (shown when Alt held)
-            int cx = _recordRectLocal.Left + _recordRectLocal.Width / 2;
-            int cy = _recordRectLocal.Top + _recordRectLocal.Height / 2;
-            rgn.Union(new Rectangle(cx - 14, _recordRectLocal.Top - 34, 28, 24));      // up
-            rgn.Union(new Rectangle(cx - 14, _recordRectLocal.Bottom + 10, 28, 24));   // down
-            rgn.Union(new Rectangle(_recordRectLocal.Left - 34, cy - 14, 24, 28));     // left
-            rgn.Union(new Rectangle(_recordRectLocal.Right + 10, cy - 14, 24, 28));    // right
+            // Skip extra decorative/interactive regions during drag/resize to reduce flicker.
+            if (!_dragging && !_resizing)
+            {
+                // Areas for move arrows (shown when Alt held)
+                int cx = _recordRectLocal.Left + _recordRectLocal.Width / 2;
+                int cy = _recordRectLocal.Top + _recordRectLocal.Height / 2;
+                rgn.Union(new Rectangle(cx - 14, _recordRectLocal.Top - 34, 28, 24));      // up
+                rgn.Union(new Rectangle(cx - 14, _recordRectLocal.Bottom + 10, 28, 24));   // down
+                rgn.Union(new Rectangle(_recordRectLocal.Left - 34, cy - 14, 24, 28));     // left
+                rgn.Union(new Rectangle(_recordRectLocal.Right + 10, cy - 14, 24, 28));    // right
 
-            // Horns area (666x666 easter egg)
-            rgn.Union(new Rectangle(_recordRectLocal.Left + 4, _recordRectLocal.Top - 28, 28, 30));
-            rgn.Union(new Rectangle(_recordRectLocal.Right - 32, _recordRectLocal.Top - 28, 28, 30));
-            rgn.Union(new Rectangle(_recordRectLocal.Left - 4, _recordRectLocal.Top - 50, 120, 48));
+                // Horns area (666x666 easter egg)
+                rgn.Union(new Rectangle(_recordRectLocal.Left + 4, _recordRectLocal.Top - 28, 28, 30));
+                rgn.Union(new Rectangle(_recordRectLocal.Right - 32, _recordRectLocal.Top - 28, 28, 30));
+                rgn.Union(new Rectangle(_recordRectLocal.Left - 4, _recordRectLocal.Top - 50, 120, 48));
+            }
 
             // Corner resize handles in idle mode
             if (_mode == RecordingOverlayMode.IdleEdit)
@@ -841,9 +850,14 @@ namespace AnimatedScreenSnippets
             // When Alt is held (recording) or idle mode, allow grabbing inside the frame.
             if (_insideDragEnabled || _mode == RecordingOverlayMode.IdleEdit)
             {
-                rgn.Union(inner);
-                rgn.Union(new Rectangle(_recordRectLocal.Left, _recordRectLocal.Bottom + 2, Math.Max(120, _recordRectLocal.Width), 28));
-                rgn.Union(new Rectangle(_recordRectLocal.Left, _recordRectLocal.Top - 30, Math.Max(120, _recordRectLocal.Width), 28));
+                // During resize, avoid unioning the whole interior (big flickering region).
+                if (!_resizing)
+                    rgn.Union(inner);
+                if (!_dragging && !_resizing)
+                {
+                    rgn.Union(new Rectangle(_recordRectLocal.Left, _recordRectLocal.Bottom + 2, Math.Max(120, _recordRectLocal.Width), 28));
+                    rgn.Union(new Rectangle(_recordRectLocal.Left, _recordRectLocal.Top - 30, Math.Max(120, _recordRectLocal.Width), 28));
+                }
             }
 
             Region old = Region;
@@ -1000,11 +1014,12 @@ namespace AnimatedScreenSnippets
                 if (HitTestButton(e.Location) == btn) FireButton(btn);
                 return;
             }
-            if (_resizing) { _resizing = false; _resizeHandle = 0; Capture = false; return; }
+            if (_resizing) { _resizing = false; _resizeHandle = 0; Capture = false; SyncToRect(); Invalidate(); return; }
             if (_dragging)
             {
                 _dragging = false; Capture = false;
                 if (_pendingDisableInsideDrag) { _pendingDisableInsideDrag = false; SetInsideDragEnabled(false); }
+                SyncToRect(); Invalidate();
             }
         }
 
@@ -1196,6 +1211,7 @@ namespace AnimatedScreenSnippets
 
         private void DrawButtons(Graphics g)
         {
+            if (_dragging || _resizing) return;
             DrawButton(g, OverlayButton.StopSave);
             DrawButton(g, OverlayButton.Settings);
             DrawButton(g, OverlayButton.Redraw);
@@ -1352,10 +1368,11 @@ namespace AnimatedScreenSnippets
             }
 
             using (Font hf = new Font("Segoe UI", 9, FontStyle.Bold))
-            using (SolidBrush bg = new SolidBrush(Color.FromArgb(140, 0, 0, 0)))
+            using (SolidBrush bg = new SolidBrush(Color.FromArgb(32, 32, 32)))
+            using (Pen border = new Pen(Color.FromArgb(90, 90, 90)))
             {
                 Size ts = TextRenderer.MeasureText(hint, hf, new Size(1200, 200), TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
-                float padX = 12f; float padY = 6f;
+                float padX = 10f; float padY = 5f;
                 float textW = ts.Width + 2f; float textH = ts.Height + 2f;
                 float hx2 = r.Left + (r.Width - textW) / 2f;
                 float hy2 = r.Bottom + 8;
@@ -1363,9 +1380,11 @@ namespace AnimatedScreenSnippets
                 if (hy2 + boxH > Height - 2) hy2 = r.Top - boxH - 8;
                 if (hx2 - padX < 2) hx2 = 2 + padX;
                 if (hx2 + textW + padX > Width - 2) hx2 = Width - 2 - textW - padX;
-                g.FillRectangle(bg, hx2 - padX, hy2 - padY, boxW, boxH);
+                Rectangle box = new Rectangle((int)(hx2 - padX), (int)(hy2 - padY), (int)boxW, (int)boxH);
+                g.FillRectangle(bg, box);
+                g.DrawRectangle(border, box);
                 Rectangle textRect = new Rectangle((int)hx2, (int)hy2, (int)textW + 2, (int)textH + 2);
-                TextRenderer.DrawText(g, hint, hf, textRect, Color.FromArgb(230, 255, 255, 255), TextFormatFlags.HorizontalCenter | TextFormatFlags.Top);
+                TextRenderer.DrawText(g, hint, hf, textRect, Color.FromArgb(245, 255, 255, 255), TextFormatFlags.HorizontalCenter | TextFormatFlags.Top);
             }
         }
 

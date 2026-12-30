@@ -282,7 +282,7 @@ private TextBox _outputBox;
 
             // --- Format (main) ---
             Label lblFormat = new Label();
-            lblFormat.Text = (_settings.Language == "ru") ? "Формат:" : "Format:";
+            lblFormat.Text = (_settings.Language == "ru") ? "╨д╨╛╤А╨╝╨░╤В:" : "Format:";
             lblFormat.Left = left; lblFormat.Top = y + 3; lblFormat.Width = 150;
 
             _formatBox = new ComboBox();
@@ -314,12 +314,12 @@ private TextBox _outputBox;
             _ffmpegPathBox.Text = _settings.FfmpegPath ?? "";
 
             Button btnBrowseFfmpeg = new Button();
-            btnBrowseFfmpeg.Text = (_settings.Language == "ru") ? "Обзор..." : "Browse...";
+            btnBrowseFfmpeg.Text = (_settings.Language == "ru") ? "╨Ю╨▒╨╖╨╛╤А..." : "Browse...";
             btnBrowseFfmpeg.Left = inputLeft + 288; btnBrowseFfmpeg.Top = y - 1; btnBrowseFfmpeg.Width = 75; btnBrowseFfmpeg.Height = 24;
             btnBrowseFfmpeg.Click += (s, e) => BrowseFfmpeg();
 
             Button btnGetFfmpeg = new Button();
-            btnGetFfmpeg.Text = (_settings.Language == "ru") ? "Скачать FFmpeg" : "Download FFmpeg";
+            btnGetFfmpeg.Text = (_settings.Language == "ru") ? "╨б╨║╨░╤З╨░╤В╤М FFmpeg" : "Download FFmpeg";
             btnGetFfmpeg.Left = inputLeft + 368; btnGetFfmpeg.Top = y - 1; btnGetFfmpeg.Width = 120; btnGetFfmpeg.Height = 24;
             btnGetFfmpeg.Click += (s, e) => DownloadFfmpegAuto();
 
@@ -341,7 +341,7 @@ private TextBox _outputBox;
 
             // --- Preset ---
             Label lblPreset = new Label();
-            lblPreset.Text = (_settings.Language == "ru") ? "Пресет качества:" : "Quality preset:";
+            lblPreset.Text = (_settings.Language == "ru") ? "╨Я╤А╨╡╤Б╨╡╤В ╨║╨░╤З╨╡╤Б╤В╨▓╨░:" : "Quality preset:";
             lblPreset.Left = left; lblPreset.Top = y + 3; lblPreset.Width = 150;
 
             _presetBox = new ComboBox();
@@ -362,7 +362,7 @@ private TextBox _outputBox;
 
             // --- Hotkeys ---
             Label lblHotkeys = new Label();
-            lblHotkeys.Text = (_settings.Language == "ru") ? "Горячие клавиши" : "Hotkeys";
+            lblHotkeys.Text = (_settings.Language == "ru") ? "╨У╨╛╤А╤П╤З╨╕╨╡ ╨║╨╗╨░╨▓╨╕╤И╨╕" : "Hotkeys";
             lblHotkeys.Left = left; lblHotkeys.Top = y; lblHotkeys.Width = 200;
             lblHotkeys.Font = new Font(Font, FontStyle.Bold);
             y += 24;
@@ -378,7 +378,7 @@ private TextBox _outputBox;
             _hotkeyBox.KeyDown += HotkeyBox_KeyDown;
 
             Label lblHotkeyHint = new Label();
-            lblHotkeyHint.Text = (_settings.Language == "ru") ? "Глобальная (работает везде)." : "Global hotkey (works anywhere).";
+            lblHotkeyHint.Text = (_settings.Language == "ru") ? "╨У╨╗╨╛╨▒╨░╨╗╤М╨╜╨░╤П (╤А╨░╨▒╨╛╤В╨░╨╡╤В ╨▓╨╡╨╖╨┤╨╡)." : "Global hotkey (works anywhere).";
             lblHotkeyHint.Left = inputLeft + 236; lblHotkeyHint.Top = y + 3; lblHotkeyHint.Width = 280;
             lblHotkeyHint.ForeColor = Color.DimGray;
             y += 30;
@@ -422,7 +422,7 @@ private TextBox _outputBox;
             _moveModifierBox.SelectedIndex = (mm == "Ctrl") ? 1 : (mm == "Shift" ? 2 : 0);
 
             Label lblMoveModHint = new Label();
-            lblMoveModHint.Text = (_settings.Language == "ru") ? "Удерживай эту клавишу + ЛКМ, чтобы двигать рамку." : "Hold this key + left mouse drag to move frame.";
+            lblMoveModHint.Text = (_settings.Language == "ru") ? "╨г╨┤╨╡╤А╨╢╨╕╨▓╨░╨╣ ╤Н╤В╤Г ╨║╨╗╨░╨▓╨╕╤И╤Г + ╨Ы╨Ъ╨Ь, ╤З╤В╨╛╨▒╤Л ╨┤╨▓╨╕╨│╨░╤В╤М ╤А╨░╨╝╨║╤Г." : "Hold this key + left mouse drag to move frame.";
             lblMoveModHint.Left = inputLeft + 130; lblMoveModHint.Top = y + 3; lblMoveModHint.Width = 360;
             lblMoveModHint.ForeColor = Color.DimGray;
 
@@ -433,13 +433,13 @@ private TextBox _outputBox;
 
             // --- Recording ---
             Label lblRec = new Label();
-            lblRec.Text = (_settings.Language == "ru") ? "Запись" : "Recording";
+            lblRec.Text = (_settings.Language == "ru") ? "╨Ч╨░╨┐╨╕╤Б╤М" : "Recording";
             lblRec.Left = left; lblRec.Top = y; lblRec.Width = 200;
             lblRec.Font = new Font(Font, FontStyle.Bold);
             y += 24;
 
             _keepFrameBox = new CheckBox();
-            _keepFrameBox.Text = (_settings.Language == "ru") ? "Оставлять рамку после записи" : "Keep frame after recording";
+            _keepFrameBox.Text = (_settings.Language == "ru") ? "╨Ю╤Б╤В╨░╨▓╨╗╤П╤В╤М ╤А╨░╨╝╨║╤Г ╨┐╨╛╤Б╨╗╨╡ ╨╖╨░╨┐╨╕╤Б╨╕" : "Keep frame after recording";
             _keepFrameBox.Left = inputLeft; _keepFrameBox.Top = y; _keepFrameBox.Width = 280;
             _keepFrameBox.Checked = _settings.KeepFrameAfterRecording;
             Controls.Add(_keepFrameBox);
@@ -447,7 +447,7 @@ private TextBox _outputBox;
 
             _autoStartAfterSelectionBox = new CheckBox();
             _autoStartAfterSelectionBox.Text = (_settings.Language == "ru")
-                ? "Сразу начинать запись после выделения рамки"
+                ? "╨б╤А╨░╨╖╤Г ╨╜╨░╤З╨╕╨╜╨░╤В╤М ╨╖╨░╨┐╨╕╤Б╤М ╨┐╨╛╤Б╨╗╨╡ ╨▓╤Л╨┤╨╡╨╗╨╡╨╜╨╕╤П ╤А╨░╨╝╨║╨╕"
                 : "Start recording immediately after drawing frame";
             _autoStartAfterSelectionBox.Left = inputLeft; _autoStartAfterSelectionBox.Top = y; _autoStartAfterSelectionBox.Width = 420;
             _autoStartAfterSelectionBox.Checked = _settings.AutoStartRecordingAfterSelection;
@@ -464,7 +464,7 @@ private TextBox _outputBox;
             _fpsBox.Items.Add("10"); _fpsBox.Items.Add("15"); _fpsBox.Items.Add("24"); _fpsBox.Items.Add("30"); _fpsBox.Items.Add("60");
 
             Label lblSpeed = new Label();
-            lblSpeed.Text = (_settings.Language == "ru") ? "Скорость воспроизв.:" : "Playback speed:";
+            lblSpeed.Text = (_settings.Language == "ru") ? "╨б╨║╨╛╤А╨╛╤Б╤В╤М ╨▓╨╛╤Б╨┐╤А╨╛╨╕╨╖╨▓.:" : "Playback speed:";
             lblSpeed.Left = left; lblSpeed.Top = y + 30 + 3; lblSpeed.Width = 150;
 
             _speedBox = new ComboBox();
@@ -515,7 +515,7 @@ private TextBox _outputBox;
 
             Label lblColor = new Label();
             lblColor.Name = "lblColor";
-            lblColor.Text = (_settings.Language == "ru") ? "Цвета:" : "Colors:";
+            lblColor.Text = (_settings.Language == "ru") ? "╨ж╨▓╨╡╤В╨░:" : "Colors:";
             lblColor.Left = inputLeft + 115; lblColor.Top = y + 3; lblColor.Width = 45;
 
             _colorBox = new ComboBox();
@@ -527,7 +527,7 @@ private TextBox _outputBox;
 
             // --- Mouse & effects ---
             Label lblMouse = new Label();
-            lblMouse.Text = (_settings.Language == "ru") ? "Мышь и эффекты" : "Mouse & effects";
+            lblMouse.Text = (_settings.Language == "ru") ? "╨Ь╤Л╤И╤М ╨╕ ╤Н╤Д╤Д╨╡╨║╤В╤Л" : "Mouse & effects";
             lblMouse.Left = left; lblMouse.Top = y; lblMouse.Width = 200;
             lblMouse.Font = new Font(Font, FontStyle.Bold);
             y += 24;
@@ -549,7 +549,7 @@ private TextBox _outputBox;
             _clickColorMiddle = _settings.ClickColorMiddle;
 
             Button btnClickFxColors = new Button();
-            btnClickFxColors.Text = "⚙";
+            btnClickFxColors.Text = "тЪЩ";
             btnClickFxColors.Left = inputLeft + 205; btnClickFxColors.Top = y - 2; btnClickFxColors.Width = 28; btnClickFxColors.Height = 24;
             btnClickFxColors.FlatStyle = FlatStyle.System;
             btnClickFxColors.Click += (s, e) => OpenClickColorDialog();
@@ -557,12 +557,12 @@ private TextBox _outputBox;
             y += 30;
 
             _showKeysBox = new CheckBox();
-            _showKeysBox.Text = (_settings.Language == "ru") ? "Показывать нажатия клавиш" : "Show keystrokes";
+            _showKeysBox.Text = (_settings.Language == "ru") ? "╨Я╨╛╨║╨░╨╖╤Л╨▓╨░╤В╤М ╨╜╨░╨╢╨░╤В╨╕╤П ╨║╨╗╨░╨▓╨╕╤И" : "Show keystrokes";
             _showKeysBox.Left = inputLeft; _showKeysBox.Top = y; _showKeysBox.Width = 200;
             _showKeysBox.Checked = _settings.ShowKeystrokes;
 
             Label lblKeyPos = new Label();
-            lblKeyPos.Text = (_settings.Language == "ru") ? "Позиция:" : "Position:";
+            lblKeyPos.Text = (_settings.Language == "ru") ? "╨Я╨╛╨╖╨╕╤Ж╨╕╤П:" : "Position:";
             lblKeyPos.Left = inputLeft + 210; lblKeyPos.Top = y + 3; lblKeyPos.Width = 60;
 
             _keyPosBox = new ComboBox();
@@ -586,13 +586,13 @@ private TextBox _outputBox;
 
             // --- Output ---
             Label lblOutSection = new Label();
-            lblOutSection.Text = (_settings.Language == "ru") ? "Сохранение" : "Output";
+            lblOutSection.Text = (_settings.Language == "ru") ? "╨б╨╛╤Е╤А╨░╨╜╨╡╨╜╨╕╨╡" : "Output";
             lblOutSection.Left = left; lblOutSection.Top = y; lblOutSection.Width = 200;
             lblOutSection.Font = new Font(Font, FontStyle.Bold);
             y += 24;
 
             Label lblOut = new Label();
-            lblOut.Text = (_settings.Language == "ru") ? "Папка сохранения:" : "Save folder:";
+            lblOut.Text = (_settings.Language == "ru") ? "╨Я╨░╨┐╨║╨░ ╤Б╨╛╤Е╤А╨░╨╜╨╡╨╜╨╕╤П:" : "Save folder:";
             lblOut.Left = left; lblOut.Top = y + 3; lblOut.Width = 150;
 
             _outputBox = new TextBox();
@@ -605,7 +605,7 @@ private TextBox _outputBox;
             btnBrowse.Click += (s, e) => BrowseOutputFolder();
 
             Button btnOpenOut = new Button();
-            btnOpenOut.Text = (_settings.Language == "ru") ? "Открыть папку" : "Open folder";
+            btnOpenOut.Text = (_settings.Language == "ru") ? "╨Ю╤В╨║╤А╤Л╤В╤М ╨┐╨░╨┐╨║╤Г" : "Open folder";
             btnOpenOut.Left = inputLeft + 406; btnOpenOut.Top = y - 1; btnOpenOut.Width = 90; btnOpenOut.Height = 24;
             btnOpenOut.Click += (s, e) =>
             {
@@ -622,13 +622,13 @@ private TextBox _outputBox;
             y += 28;
 
             Label lblOutHint = new Label();
-            lblOutHint.Text = (_settings.Language == "ru") ? "Все записи сохраняются сюда." : "All recordings are saved here.";
+            lblOutHint.Text = (_settings.Language == "ru") ? "╨Т╤Б╨╡ ╨╖╨░╨┐╨╕╤Б╨╕ ╤Б╨╛╤Е╤А╨░╨╜╤П╤О╤В╤Б╤П ╤Б╤О╨┤╨░." : "All recordings are saved here.";
             lblOutHint.Left = inputLeft; lblOutHint.Top = y; lblOutHint.Width = 500; lblOutHint.Height = 18;
             lblOutHint.ForeColor = Color.DimGray;
             y += 30;
 
             Label lblSoundSection = new Label();
-            lblSoundSection.Text = (_settings.Language == "ru") ? "Уведомления" : "Notifications";
+            lblSoundSection.Text = (_settings.Language == "ru") ? "╨г╨▓╨╡╨┤╨╛╨╝╨╗╨╡╨╜╨╕╤П" : "Notifications";
             lblSoundSection.Left = left; lblSoundSection.Top = y; lblSoundSection.Width = 200;
             lblSoundSection.Font = new Font(Font, FontStyle.Bold);
             Controls.Add(lblSoundSection);
@@ -657,13 +657,13 @@ private TextBox _outputBox;
             // --- Quality ---
             Label lblQuality = new Label();
             lblQuality.Name = "lblQuality";
-            lblQuality.Text = (_settings.Language == "ru") ? "Качество GIF" : "GIF quality";
+            lblQuality.Text = (_settings.Language == "ru") ? "╨Ъ╨░╤З╨╡╤Б╤В╨▓╨╛ GIF" : "GIF quality";
             lblQuality.Left = left; lblQuality.Top = y; lblQuality.Width = 200;
             lblQuality.Font = new Font(Font, FontStyle.Bold);
             y += 24;
 
             _lblVideoQuality = new Label();
-            _lblVideoQuality.Text = (_settings.Language == "ru") ? "Качество видео:" : "Video quality:";
+            _lblVideoQuality.Text = (_settings.Language == "ru") ? "╨Ъ╨░╤З╨╡╤Б╤В╨▓╨╛ ╨▓╨╕╨┤╨╡╨╛:" : "Video quality:";
             _lblVideoQuality.Left = left; _lblVideoQuality.Top = y + 3; _lblVideoQuality.Width = 150;
 
             _videoQualityBox = new ComboBox();
@@ -677,7 +677,7 @@ private TextBox _outputBox;
             Controls.Add(_videoQualityBox);
 
             _captureAudioBox = new CheckBox();
-            _captureAudioBox.Text = (_settings.Language == "ru") ? "Записывать звук (системный)" : "Capture audio (system)";
+            _captureAudioBox.Text = (_settings.Language == "ru") ? "╨Ч╨░╨┐╨╕╤Б╤Л╨▓╨░╤В╤М ╨╖╨▓╤Г╨║ (╤Б╨╕╤Б╤В╨╡╨╝╨╜╤Л╨╣)" : "Capture audio (system)";
             _captureAudioBox.Left = left; _captureAudioBox.Top = y + 1; _captureAudioBox.Width = 320;
             _captureAudioBox.Checked = true;
             Controls.Add(_captureAudioBox);
@@ -713,7 +713,7 @@ private TextBox _outputBox;
             SelectPaletteMode(_settings.PaletteMode);
 
             _ditherBox = new CheckBox();
-            _ditherBox.Text = (_settings.Language == "ru" ? "Дизеринг" : "Dithering");
+            _ditherBox.Text = (_settings.Language == "ru" ? "╨Ф╨╕╨╖╨╡╤А╨╕╨╜╨│" : "Dithering");
             _ditherBox.Left = inputLeft + 170; _ditherBox.Top = y + 1; _ditherBox.Width = 100;
             _ditherBox.Checked = _settings.Dithering;
             y += 30;
@@ -723,11 +723,13 @@ private TextBox _outputBox;
             lblLang.Left = left; lblLang.Top = y + 3; lblLang.Width = 150;
 
             _languageBox = new ComboBox();
-            _languageBox.Left = inputLeft; _languageBox.Top = y; _languageBox.Width = 120;
+            _languageBox.Left = inputLeft; _languageBox.Top = y; _languageBox.Width = 180;
             _languageBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            _languageBox.Items.Add("English"); _languageBox.Items.Add("Русский");
-            _languageBox.SelectedIndex = string.Equals(_settings.Language, "ru", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-            _languageBox.SelectedIndexChanged += (s, e) => { _settings.Language = (_languageBox.SelectedIndex == 1) ? "ru" : "en"; ApplyLanguageToUi(); };
+            for (int i = 0; i < UiStrings.SupportedLanguages.Length; i++) _languageBox.Items.Add(UiStrings.SupportedLanguages[i].Name);
+            int langIdx = 0;
+            for (int i = 0; i < UiStrings.SupportedLanguages.Length; i++) { if (string.Equals(UiStrings.SupportedLanguages[i].Code, _settings.Language, StringComparison.OrdinalIgnoreCase)) { langIdx = i; break; } }
+            _languageBox.SelectedIndex = langIdx;
+            _languageBox.SelectedIndexChanged += (s, e) => { int idx = _languageBox.SelectedIndex; if (idx >= 0 && idx < UiStrings.SupportedLanguages.Length) _settings.Language = UiStrings.SupportedLanguages[idx].Code; ApplyLanguageToUi(); };
 
             Label lblPalHint = new Label();
             lblPalHint.Text = UiStrings.T(_settings.Language, "settings.paletteHint");
@@ -919,12 +921,12 @@ private TextBox _outputBox;
             {
                 if (_sectionsHost == null) return;
 
-                UiSection secFormat = MakeSection((_settings.Language=="ru"?"Формат и FFmpeg":"Format & FFmpeg"), true, 120);
-                UiSection secHotkeys = MakeSection((_settings.Language=="ru"?"Горячие клавиши":"Hotkeys"), false, 150);
-                UiSection secQuality = MakeSection((_settings.Language=="ru"?"Качество":"Quality"), false, 230);
-                UiSection secRecording = MakeSection((_settings.Language=="ru"?"Запись":"Recording"), false, 160);
-                UiSection secMouse = MakeSection((_settings.Language=="ru"?"Мышь и клавиши":"Mouse & keys"), false, 160);
-                UiSection secOutput = MakeSection((_settings.Language=="ru"?"Сохранение и уведомления":"Output & notifications"), false, 180);
+                UiSection secFormat = MakeSection((_settings.Language=="ru"?"╨д╨╛╤А╨╝╨░╤В ╨╕ FFmpeg":"Format & FFmpeg"), true, 120);
+                UiSection secHotkeys = MakeSection((_settings.Language=="ru"?"╨У╨╛╤А╤П╤З╨╕╨╡ ╨║╨╗╨░╨▓╨╕╤И╨╕":"Hotkeys"), false, 150);
+                UiSection secQuality = MakeSection((_settings.Language=="ru"?"╨Ъ╨░╤З╨╡╤Б╤В╨▓╨╛":"Quality"), false, 230);
+                UiSection secRecording = MakeSection((_settings.Language=="ru"?"╨Ч╨░╨┐╨╕╤Б╤М":"Recording"), false, 160);
+                UiSection secMouse = MakeSection((_settings.Language=="ru"?"╨Ь╤Л╤И╤М ╨╕ ╨║╨╗╨░╨▓╨╕╤И╨╕":"Mouse & keys"), false, 160);
+                UiSection secOutput = MakeSection((_settings.Language=="ru"?"╨б╨╛╤Е╤А╨░╨╜╨╡╨╜╨╕╨╡ ╨╕ ╤Г╨▓╨╡╨┤╨╛╨╝╨╗╨╡╨╜╨╕╤П":"Output & notifications"), false, 180);
 
                 System.Collections.Generic.Dictionary<Control, Point> orig = new System.Collections.Generic.Dictionary<Control, Point>();
                 foreach (Control c in GetAllControls(this)) { try { orig[c] = new Point(c.Left, c.Top); } catch {} }
@@ -993,7 +995,7 @@ private TextBox _outputBox;
                 foreach (Control c in GetAllControls(this)) {
                     if (c is Button) {
                         string bt = c.Text ?? "";
-                        if (bt.StartsWith("Browse", StringComparison.OrdinalIgnoreCase) || bt.StartsWith("Обзор", StringComparison.OrdinalIgnoreCase)) {
+                        if (bt.StartsWith("Browse", StringComparison.OrdinalIgnoreCase) || bt.StartsWith("╨Ю╨▒╨╖╨╛╤А", StringComparison.OrdinalIgnoreCase)) {
                             if (orig.ContainsKey(c) && _outputBox!=null && orig.ContainsKey(_outputBox) && Math.Abs(orig[c].Y - orig[_outputBox].Y) < 20) outBrowse = c;
                             else if (orig.ContainsKey(c) && _ffmpegPathBox!=null && orig.ContainsKey(_ffmpegPathBox) && Math.Abs(orig[c].Y - orig[_ffmpegPathBox].Y) < 20) ffBrowse = c;
                             else if (ffBrowse==null) ffBrowse=c; else outBrowse=c;
@@ -1001,7 +1003,7 @@ private TextBox _outputBox;
                     }
                 }
                 Place(secFormat, ffBrowse, t-1);
-                Place(secFormat, FindButtonByTextStarts("Download FFmpeg","Скачать FFmpeg"), t-1);
+                Place(secFormat, FindButtonByTextStarts("Download FFmpeg","╨б╨║╨░╤З╨░╤В╤М FFmpeg"), t-1);
                 t+=26;
                 Place(secFormat, _ffmpegStatusLabel, t); t+=22;
                 PlaceRow(secFormat, _presetBox, t); t+=34;
@@ -1021,15 +1023,15 @@ private TextBox _outputBox;
                 Place(secRecording, _autoStartAfterSelectionBox, t); t+=30;
                 PlaceRow(secRecording, _durationBox, t);
                 // sec label next to duration
-                Place(secRecording, FindLabelByText("sec","сек"), t+3);
+                Place(secRecording, FindLabelByText("sec","╤Б╨╡╨║"), t+3);
                 t+=26;
-                Control autoStop = FindLabelByText("Auto-stops recording at this limit.","Авто-остановка записи при достижении лимита.");
+                Control autoStop = FindLabelByText("Auto-stops recording at this limit.","╨Р╨▓╤В╨╛-╨╛╤Б╤В╨░╨╜╨╛╨▓╨║╨░ ╨╖╨░╨┐╨╕╤Б╨╕ ╨┐╤А╨╕ ╨┤╨╛╤Б╤В╨╕╨╢╨╡╨╜╨╕╨╕ ╨╗╨╕╨╝╨╕╤В╨░.");
                 Place(secRecording, autoStop, t); t+=24;
                 secRecording.Body.Height = t+8;
 
                 // Mouse & keys
                 t=8;
-                Control clickColorsBtn = FindButtonByTextStarts("Colors","Цвета","?","⚙");
+                Control clickColorsBtn = FindButtonByTextStarts("Colors","╨ж╨▓╨╡╤В╨░","?","тЪЩ");
                 if (clickColorsBtn == null) {
                     // fallback: small button near click effects row
                     foreach (Control c in GetAllControls(this)) { if (c is Button && c.Width <= 34 && c.Height <= 30) { clickColorsBtn = c; break; } }
@@ -1040,9 +1042,9 @@ private TextBox _outputBox;
 
                 // Output
                 t=8;
-                PlaceRow(secOutput, _outputBox, t); Place(secOutput, outBrowse, t-1); Place(secOutput, FindButtonByTextStarts("Open folder","Открыть папку"), t-1); t+=28;
-                Place(secOutput, FindLabelByText("All recordings are saved here.","Все записи сохраняются сюда."), t); t+=30;
-                PlaceRow(secOutput, _soundBox, t); Place(secOutput, FindButtonByTextStarts("Test","Тест"), t-1); t+=34;
+                PlaceRow(secOutput, _outputBox, t); Place(secOutput, outBrowse, t-1); Place(secOutput, FindButtonByTextStarts("Open folder","╨Ю╤В╨║╤А╤Л╤В╤М ╨┐╨░╨┐╨║╤Г"), t-1); t+=28;
+                Place(secOutput, FindLabelByText("All recordings are saved here.","╨Т╤Б╨╡ ╨╖╨░╨┐╨╕╤Б╨╕ ╤Б╨╛╤Е╤А╨░╨╜╤П╤О╤В╤Б╤П ╤Б╤О╨┤╨░."), t); t+=30;
+                PlaceRow(secOutput, _soundBox, t); Place(secOutput, FindButtonByTextStarts("Test","╨в╨╡╤Б╤В"), t-1); t+=34;
                 secOutput.Body.Height = t+8;
 
                 // Quality
@@ -1072,7 +1074,7 @@ private TextBox _outputBox;
                 {
                     if (c == _sectionsHost || c == _status || c == _btnSave || c == _btnCancel || c == _languageBox) continue;
                     // keep language label visible
-                    if (c is Label && c.Text != null && (c.Text.IndexOf("Language", StringComparison.OrdinalIgnoreCase) >= 0 || c.Text.IndexOf("Язык", StringComparison.OrdinalIgnoreCase) >= 0)) { c.Visible = true; continue; }
+                    if (c is Label && c.Text != null && (c.Text.IndexOf("Language", StringComparison.OrdinalIgnoreCase) >= 0 || c.Text.IndexOf("╨п╨╖╤Л╨║", StringComparison.OrdinalIgnoreCase) >= 0)) { c.Visible = true; continue; }
                     // old duplicate section labels etc. - hide to avoid clutter
                     try { c.Visible = false; } catch {}
                 }
@@ -1277,15 +1279,15 @@ private Control FindButtonByTextStarts(params string[] texts)
             switch (f)
             {
                 case "gif":
-                    return ru ? "Встроенный GIF-энкодер (без FFmpeg)." : "Built-in GIF encoder (no FFmpeg needed).";
+                    return ru ? "╨Т╤Б╤В╤А╨╛╨╡╨╜╨╜╤Л╨╣ GIF-╤Н╨╜╨║╨╛╨┤╨╡╤А (╨▒╨╡╨╖ FFmpeg)." : "Built-in GIF encoder (no FFmpeg needed).";
                 case "webp":
-                    return ru ? "Нужен FFmpeg. Хорош для шеринга (loop)." : "Needs FFmpeg. Good for sharing (loop).";
+                    return ru ? "╨Э╤Г╨╢╨╡╨╜ FFmpeg. ╨е╨╛╤А╨╛╤И ╨┤╨╗╤П ╤И╨╡╤А╨╕╨╜╨│╨░ (loop)." : "Needs FFmpeg. Good for sharing (loop).";
                 case "avif":
-                    return ru ? "Нужен FFmpeg (с поддержкой AVIF). Может быть тяжёлым." : "Needs FFmpeg (with AVIF support). Can be slower/heavier.";
+                    return ru ? "╨Э╤Г╨╢╨╡╨╜ FFmpeg (╤Б ╨┐╨╛╨┤╨┤╨╡╤А╨╢╨║╨╛╨╣ AVIF). ╨Ь╨╛╨╢╨╡╤В ╨▒╤Л╤В╤М ╤В╤П╨╢╤С╨╗╤Л╨╝." : "Needs FFmpeg (with AVIF support). Can be slower/heavier.";
                 case "webm":
-                    return ru ? "Нужен FFmpeg. Видео формат (VP9)." : "Needs FFmpeg. Video format (VP9).";
+                    return ru ? "╨Э╤Г╨╢╨╡╨╜ FFmpeg. ╨Т╨╕╨┤╨╡╨╛ ╤Д╨╛╤А╨╝╨░╤В (VP9)." : "Needs FFmpeg. Video format (VP9).";
                 case "avi":
-                    return ru ? "Нужен FFmpeg. Совместимый видео файл." : "Needs FFmpeg. Compatible video file.";
+                    return ru ? "╨Э╤Г╨╢╨╡╨╜ FFmpeg. ╨б╨╛╨▓╨╝╨╡╤Б╤В╨╕╨╝╤Л╨╣ ╨▓╨╕╨┤╨╡╨╛ ╤Д╨░╨╣╨╗." : "Needs FFmpeg. Compatible video file.";
                 default:
                     return "";
             }
@@ -1395,8 +1397,8 @@ private Control FindButtonByTextStarts(params string[] texts)
                 {
                     string fmtName = AppSettings.OutputFormatLabel(fmt);
                     ((Label)q[0]).Text = isGif
-                        ? ((_settings.Language == "ru") ? "Качество GIF" : "GIF quality")
-                        : ((_settings.Language == "ru") ? ("Качество (" + fmtName + ")") : ("Quality (" + fmtName + ")"));
+                        ? ((_settings.Language == "ru") ? "╨Ъ╨░╤З╨╡╤Б╤В╨▓╨╛ GIF" : "GIF quality")
+                        : ((_settings.Language == "ru") ? ("╨Ъ╨░╤З╨╡╤Б╤В╨▓╨╛ (" + fmtName + ")") : ("Quality (" + fmtName + ")"));
                 }
             } catch { }
 
@@ -1583,6 +1585,7 @@ private Control FindButtonByTextStarts(params string[] texts)
         }
 
 
+
         private void ApplyLanguageToUi()
         {
             string lang = _settings.Language;
@@ -1595,29 +1598,47 @@ private Control FindButtonByTextStarts(params string[] texts)
             // Section titles
             string[] secEn = new string[] { "Format & FFmpeg", "Hotkeys", "Quality (GIF / video)", "Recording", "Mouse & keystrokes", "Output & notifications" };
             string[] secRu = new string[] { "Формат и FFmpeg", "Горячие клавиши", "Качество (GIF / видео)", "Запись", "Мышь и клавиши", "Сохранение и уведомления" };
-            for (int i = 0; i < _sections.Count && i < secEn.Length; i++)
+            string[] secEs = new string[] { "Formato y FFmpeg", "Atajos", "Calidad (GIF / video)", "Grabación", "Ratón y teclas", "Salida y notificaciones" };
+            string[] secPt = new string[] { "Formato e FFmpeg", "Atalhos", "Qualidade (GIF / vídeo)", "Gravação", "Mouse e teclas", "Saída e notificações" };
+            string[] secZh = new string[] { "格式与 FFmpeg", "快捷键", "质量（GIF / 视频）", "录制", "鼠标和按键", "输出与通知" };
+            string[] secDe = new string[] { "Format & FFmpeg", "Hotkeys", "Qualität (GIF / Video)", "Aufnahme", "Maus & Tasten", "Ausgabe & Benachrichtigungen" };
+            string[] secFr = new string[] { "Format et FFmpeg", "Raccourcis", "Qualité (GIF / vidéo)", "Enregistrement", "Souris et touches", "Sortie et notifications" };
+            string[] secJa = new string[] { "形式とFFmpeg", "ホットキー", "品質（GIF / 動画）", "録画", "マウスとキー", "出力と通知" };
+            string[] secKo = new string[] { "형식 및 FFmpeg", "단축키", "품질 (GIF / 비디오)", "녹화", "마우스 및 키", "출력 및 알림" };
+            string[] secTr = new string[] { "Biçim ve FFmpeg", "Kısayollar", "Kalite (GIF / video)", "Kayıt", "Fare ve tuşlar", "Çıkış ve bildirimler" };
+            string[] sec = secEn;
+            if (ru) sec = secRu;
+            else if (string.Equals(lang, "es", StringComparison.OrdinalIgnoreCase)) sec = secEs;
+            else if (string.Equals(lang, "pt-BR", StringComparison.OrdinalIgnoreCase)) sec = secPt;
+            else if (string.Equals(lang, "zh-CN", StringComparison.OrdinalIgnoreCase)) sec = secZh;
+            else if (string.Equals(lang, "de", StringComparison.OrdinalIgnoreCase)) sec = secDe;
+            else if (string.Equals(lang, "fr", StringComparison.OrdinalIgnoreCase)) sec = secFr;
+            else if (string.Equals(lang, "ja", StringComparison.OrdinalIgnoreCase)) sec = secJa;
+            else if (string.Equals(lang, "ko", StringComparison.OrdinalIgnoreCase)) sec = secKo;
+            else if (string.Equals(lang, "tr", StringComparison.OrdinalIgnoreCase)) sec = secTr;
+            for (int i = 0; i < _sections.Count && i < sec.Length; i++)
             {
-                _sections[i].Title = ru ? secRu[i] : secEn[i];
+                _sections[i].Title = sec[i];
                 if (_sections[i].Header != null)
                     _sections[i].Header.Text = (_sections[i].Expanded ? "▾  " : "▸  ") + _sections[i].Title;
             }
 
             // Bilingual text replacements for known labels/buttons/checkboxes
             System.Collections.Generic.Dictionary<string,string> map = new System.Collections.Generic.Dictionary<string,string>();
-            System.Action<string,string> P = (en,ru2) => { if (ru) map[en]=ru2; else map[ru2]=en; };
+                        System.Action<string,string> P = (en,ru2) => { if (ru) map[en]=ru2; else map[ru2]=en; };
             P("Language:","Язык:");
             P("Format:","Формат:");
             P("Output format (for all recordings)","Формат вывода (для всех записей)");
-            P("FFmpeg (optional):","FFmpeg (опционально):");
+            P("FFmpeg (optional):","FFmpeg (необязательно):");
             P("Browse...","Обзор...");
             P("Download FFmpeg","Скачать FFmpeg");
             P("Path to ffmpeg.exe. Needed only for WebP/AVIF/WebM/AVI (GIF works without it).","Путь к ffmpeg.exe. Нужен только для WebP/AVIF/WebM/AVI (GIF работает без него).");
             P("Quality preset:","Пресет качества:");
             P("Applies FPS/scale/colors/encoder (or video quality).","Применяет FPS/масштаб/цвета/кодировщик (или качество видео).");
             P("Keep frame after recording","Оставлять рамку после записи");
-            P("Start recording immediately after selection","Начать запись сразу после выделения");
+            P("Start recording immediately after selection","Сразу начинать запись после выделения");
             P("Recording FPS:","FPS записи:");
-            P("GIF quality/speed balance. 12-20 is usually enough.","Баланс качества/скорости GIF. Обычно хватает 12-20.");
+            P("GIF quality/speed balance. 12-20 is usually enough.","Баланс качества/размера GIF. Обычно хватает 12-20.");
             P("Max recording time:","Макс. время записи:");
             P("seconds","секунд");
             P("Auto-stops when limit is reached.","Авто-стоп при достижении лимита.");
@@ -1627,56 +1648,56 @@ private Control FindButtonByTextStarts(params string[] texts)
             P("GIF palette:","Палитра GIF:");
             P("Video quality (WebP/AVIF/WebM/AVI):","Качество видео (WebP/AVIF/WebM/AVI):");
             P("Higher = better quality and larger file.","Выше = лучше качество и больше файл.");
-            P("FFmpeg path","Путь FFmpeg");
+            P("FFmpeg path","Путь к FFmpeg");
             P("Capture audio (WebM/AVI)","Записывать звук (WebM/AVI)");
             P("Uses default Windows playback device (WASAPI loopback). WebM/AVI only.","Использует устройство воспроизведения Windows по умолчанию (WASAPI loopback). Только WebM/AVI.");
             P("Show frame while recording","Показывать рамку во время записи");
             P("Capture mouse cursor","Записывать курсор мыши");
             P("Record mouse cursor","Записывать курсор мыши");
             P("Show mouse click effects","Показывать эффекты кликов мыши");
-            P("Show mouse click effects","Показывать клики мыши");
-            P("Highlight keystrokes","Показывать нажатия клавиш");
+            P("Show mouse click effects","Показывать эффекты кликов мыши");
+            P("Highlight keystrokes","Подсвечивать нажатия клавиш");
             P("Output folder:","Папка сохранения:");
             P("Open folder","Открыть папку");
             P("All recordings are saved here.","Все записи сохраняются сюда.");
             P("Notification sound:","Звук уведомления:");
             P("Test","Тест");
-            P("Play sound when recording starts","Звук при старте записи");
-            P("Play sound when recording ends","Звук при завершении записи");
+            P("Play sound when recording starts","Звук при начале записи");
+            P("Play sound when recording ends","Звук при конце записи");
             P("Hotkeys","Горячие клавиши");
             P("Record hotkey:","Горячая клавиша записи:");
             P("Global hotkey (works anywhere).","Глобальная горячая клавиша (работает везде).");
             P("Enable secondary hotkey","Включить вторичную горячую клавишу");
             P("Secondary hotkey:","Вторичная горячая клавиша:");
-            P("Works when frame is focused (default: Space).","Работает когда рамка в фокусе (по умолч.: Space).");
-            P("Works when selection/recording frame is focused.","Работает когда рамка выделения/записи в фокусе.");
-            P("Move frame hold:","Клавиша для перемещения:");
-            P("Hold this key and drag inside frame to move it.","Удерживайте эту клавишу и тащите внутри рамки для перемещения.");
+            P("Works when frame is focused (default: Space).","Работает, когда рамка в фокусе (по умолч.: Пробел).");
+            P("Works when selection/recording frame is focused.","Работает, когда рамка выделения/записи в фокусе.");
+            P("Move frame hold:","Клавиша для перемещения рамки:");
+            P("Hold this key and drag inside frame to move it.","Удерживайте эту клавишу и тяните внутри рамки для перемещения.");
             P("Recording","Запись");
             P("Mouse & keys","Мышь и клавиши");
             P("Output & notifications","Сохранение и уведомления");
             P("GIF quality","Качество GIF");
             P("Quality","Качество");
-            P("Use stable GDI+ encoder","Использовать стабильный GDI+ кодировщик");
-            P("Dither (smoother gradients)","Дизеринг (плавнее градиенты)");
+            P("Use stable GDI+ encoder","Использовать стабильный кодировщик GDI+");
+            P("Dither (smoother gradients)","Дизеринг (более плавные градиенты)");
             P("Frame hotkey:","Горячая клавиша рамки:");
-            P("Key overlay:","Позиция клавиш:");
+            P("Key overlay:","Оверлей клавиш:");
             P("Key indicator size:","Размер индикатора клавиш:");
             P("Click color:","Цвет клика:");
             P("Choose...","Выбрать...");
-            P("Auto-stop at max time","Авто-стоп по лимиту");
+            P("Auto-stop at max time","Авто-стоп по лимиту времени");
             P("Recording FPS:","FPS записи:");
-            P("30 fps is a good default. 60 fps = smoother but larger files.","30 fps - хороший дефолт. 60 fps = плавнее, но файлы больше.");
+            P("30 fps is a good default. 60 fps = smoother but larger files.","30 fps — хороший вариант по умолчанию. 60 fps — плавнее, но файлы больше.");
             P("Max recording time:","Макс. время записи:");
-            P("Auto-stops capturing at this limit (you can still save).","Авто-стоп при достижении лимита (можно сохранить).");
+            P("Auto-stops capturing at this limit (you can still save).","Автоматически останавливает запись по лимиту (сохранить всё равно можно).");
             P("Scale:","Масштаб:");
-            P("Smaller scale = smaller file (recorded in lower resolution).","Меньший масштаб = меньше файл (запись в меньшем разрешении).");
+            P("Smaller scale = smaller file (recorded in lower resolution).","Меньше масштаб = меньше файл (запись в меньшем разрешении).");
             P("GIF colors:","Цвета GIF:");
             P("Fewer colors = smaller file (can look worse).","Меньше цветов = меньше файл (может выглядеть хуже).");
             P("Encoder:","Кодировщик:");
             P("Palette:","Палитра:");
             P("Custom encoder only. Per-frame may flicker.","Только для Custom. Per-frame может мерцать.");
-            P("GDI+ is simpler but usually larger/less efficient.","GDI+ проще, но обычно больше/менее эффективный файл.");
+            P("GDI+ is simpler but usually larger/less efficient.","GDI+ проще, но обычно файлы больше/менее эффективны.");
             P("Notification sound:","Звук уведомления:");
             P("Output folder:","Папка сохранения:");
             P("Choose where recordings are saved.","Выберите, куда сохранять записи.");
@@ -1687,11 +1708,11 @@ private Control FindButtonByTextStarts(params string[] texts)
             P("Test","Тест");
             P("Save","Сохранить");
             P("Cancel","Отмена");
-            P("Global: Start/Stop (or open selection when no frame)","Глобально: Старт/Стоп (или выделение, если нет рамки)");
-            P("Max recording length","Макс. длительность записи")
-            P("Playback speed:","Скорость воспроизведения:");;
+            P("Global: Start/Stop (or open selection when no frame)","Глобальная: Старт/Стоп (или выделение, если нет рамки)");
+            P("Max recording length","Макс. длительность записи");
+            P("Playback speed:","╨б╨║╨╛╤А╨╛╤Б╤В╤М ╨▓╨╛╤Б╨┐╤А╨╛╨╕╨╖╨▓╨╡╨┤╨╡╨╜╨╕╤П:");;
             P("Hide in tray after selection","Скрывать в трей после выделения");
-            P("Play sound when recording starts/ends","Звук при старте/окончании записи");
+            P("Play sound when recording starts/ends","Звук при начале/конце записи");
 
 
             foreach (Control c in GetAllControls(this))
@@ -2137,7 +2158,7 @@ private Control FindButtonByTextStarts(params string[] texts)
             _settings.ClickColorLeft = _clickColorLeft;
             _settings.ClickColorRight = _clickColorRight;
             _settings.ClickColorMiddle = _clickColorMiddle;
-            _settings.Language = (_languageBox != null && _languageBox.SelectedIndex == 1) ? "ru" : "en";
+            _settings.Language = (_languageBox != null && _languageBox.SelectedIndex >= 0 && _languageBox.SelectedIndex < UiStrings.SupportedLanguages.Length) ? UiStrings.SupportedLanguages[_languageBox.SelectedIndex].Code : "en";
             _settings.Normalize();
             _settings.Save();
 

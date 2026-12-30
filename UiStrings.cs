@@ -5,6 +5,27 @@ namespace AnimatedScreenSnippets
 {
     internal static class UiStrings
     {
+        internal sealed class LangInfo
+        {
+            public string Code;
+            public string Name;
+            public LangInfo(string code, string name) { Code = code; Name = name; }
+        }
+
+        public static readonly LangInfo[] SupportedLanguages = new LangInfo[]
+        {
+            new LangInfo("en", "English"),
+            new LangInfo("ru", "Русский"),
+            new LangInfo("es", "Español"),
+            new LangInfo("pt-BR", "Português (Brasil)"),
+            new LangInfo("zh-CN", "简体中文"),
+            new LangInfo("de", "Deutsch"),
+            new LangInfo("fr", "Français"),
+            new LangInfo("ja", "日本語"),
+            new LangInfo("ko", "한국어"),
+            new LangInfo("tr", "Türkçe")
+        };
+
         private static readonly Dictionary<string, string> En = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             {"tray.start", "Start recording (select area)"},
@@ -169,13 +190,79 @@ namespace AnimatedScreenSnippets
             {"btn.close", "Закрыть рамку"},
         };
 
+        private static Dictionary<string, Dictionary<string, string>> _extra;
+
+        private static Dictionary<string, Dictionary<string, string>> GetExtra()
+        {
+            if (_extra != null) return _extra;
+            var d = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            // Minimal core translations for recommended languages; missing keys fall back to English.
+            Action<string,string,string> A = null;
+            Func<string, Dictionary<string,string>> L = (code) => { Dictionary<string,string> x; if(!d.TryGetValue(code,out x)){x=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); d[code]=x;} return x; };
+            A = (code,key,val) => { L(code)[key]=val; };
+
+            string[] langs = new string[] { "es","pt-BR","zh-CN","de","fr","ja","ko","tr" };
+            // Common keys
+            foreach (string code in langs) {
+                if (code=="es") {
+                    A(code,"tray.start","Iniciar grabación (seleccionar área)"); A(code,"tray.stop","Detener grabación"); A(code,"tray.openFolder","Abrir carpeta de salida"); A(code,"tray.settings","Configuración..."); A(code,"tray.quit","Salir");
+                    A(code,"balloon.savedTitle","Recorte guardado"); A(code,"msg.saveFailed","No se pudo guardar la grabación: {0}"); A(code,"settings.title","Configuración de AnimatedScreenSnippets"); A(code,"settings.language","Idioma:"); A(code,"settings.save","Guardar"); A(code,"settings.cancel","Cancelar"); A(code,"settings.browse","Examinar..."); A(code,"settings.test","Probar");
+                } else if (code=="pt-BR") {
+                    A(code,"tray.start","Iniciar gravação (selecionar área)"); A(code,"tray.stop","Parar gravação"); A(code,"tray.openFolder","Abrir pasta de saída"); A(code,"tray.settings","Configurações..."); A(code,"tray.quit","Sair");
+                    A(code,"balloon.savedTitle","Trecho salvo"); A(code,"msg.saveFailed","Não foi possível salvar a gravação: {0}"); A(code,"settings.title","Configurações do AnimatedScreenSnippets"); A(code,"settings.language","Idioma:"); A(code,"settings.save","Salvar"); A(code,"settings.cancel","Cancelar"); A(code,"settings.browse","Procurar..."); A(code,"settings.test","Testar");
+                } else if (code=="zh-CN") {
+                    A(code,"tray.start","开始录制（选择区域）"); A(code,"tray.stop","停止录制"); A(code,"tray.openFolder","打开输出文件夹"); A(code,"tray.settings","设置..."); A(code,"tray.quit","退出");
+                    A(code,"balloon.savedTitle","片段已保存"); A(code,"msg.saveFailed","无法保存录制：{0}"); A(code,"settings.title","AnimatedScreenSnippets 设置"); A(code,"settings.language","语言："); A(code,"settings.save","保存"); A(code,"settings.cancel","取消"); A(code,"settings.browse","浏览..."); A(code,"settings.test","测试");
+                } else if (code=="de") {
+                    A(code,"tray.start","Aufnahme starten (Bereich auswählen)"); A(code,"tray.stop","Aufnahme stoppen"); A(code,"tray.openFolder","Ausgabeordner öffnen"); A(code,"tray.settings","Einstellungen..."); A(code,"tray.quit","Beenden");
+                    A(code,"balloon.savedTitle","Snippet gespeichert"); A(code,"msg.saveFailed","Aufnahme konnte nicht gespeichert werden: {0}"); A(code,"settings.title","AnimatedScreenSnippets – Einstellungen"); A(code,"settings.language","Sprache:"); A(code,"settings.save","Speichern"); A(code,"settings.cancel","Abbrechen"); A(code,"settings.browse","Durchsuchen..."); A(code,"settings.test","Test");
+                } else if (code=="fr") {
+                    A(code,"tray.start","Démarrer l'enregistrement (sélectionner une zone)"); A(code,"tray.stop","Arrêter l'enregistrement"); A(code,"tray.openFolder","Ouvrir le dossier de sortie"); A(code,"tray.settings","Paramètres..."); A(code,"tray.quit","Quitter");
+                    A(code,"balloon.savedTitle","Extrait enregistré"); A(code,"msg.saveFailed","Impossible d'enregistrer : {0}"); A(code,"settings.title","Paramètres d'AnimatedScreenSnippets"); A(code,"settings.language","Langue :"); A(code,"settings.save","Enregistrer"); A(code,"settings.cancel","Annuler"); A(code,"settings.browse","Parcourir..."); A(code,"settings.test","Tester");
+                } else if (code=="ja") {
+                    A(code,"tray.start","録画開始（範囲を選択）"); A(code,"tray.stop","録画停止"); A(code,"tray.openFolder","保存先フォルダを開く"); A(code,"tray.settings","設定..."); A(code,"tray.quit","終了");
+                    A(code,"balloon.savedTitle","スニペットを保存しました"); A(code,"msg.saveFailed","録画を保存できませんでした: {0}"); A(code,"settings.title","AnimatedScreenSnippets 設定"); A(code,"settings.language","言語:"); A(code,"settings.save","保存"); A(code,"settings.cancel","キャンセル"); A(code,"settings.browse","参照..."); A(code,"settings.test","テスト");
+                } else if (code=="ko") {
+                    A(code,"tray.start","녹화 시작 (영역 선택)"); A(code,"tray.stop","녹화 중지"); A(code,"tray.openFolder","출력 폴더 열기"); A(code,"tray.settings","설정..."); A(code,"tray.quit","종료");
+                    A(code,"balloon.savedTitle","스니펫 저장됨"); A(code,"msg.saveFailed","녹화를 저장할 수 없습니다: {0}"); A(code,"settings.title","AnimatedScreenSnippets 설정"); A(code,"settings.language","언어:"); A(code,"settings.save","저장"); A(code,"settings.cancel","취소"); A(code,"settings.browse","찾아보기..."); A(code,"settings.test","테스트");
+                } else if (code=="tr") {
+                    A(code,"tray.start","Kaydı başlat (alan seç)"); A(code,"tray.stop","Kaydı durdur"); A(code,"tray.openFolder","Çıkış klasörünü aç"); A(code,"tray.settings","Ayarlar..."); A(code,"tray.quit","Çıkış");
+                    A(code,"balloon.savedTitle","Snippet kaydedildi"); A(code,"msg.saveFailed","Kayıt kaydedilemedi: {0}"); A(code,"settings.title","AnimatedScreenSnippets Ayarları"); A(code,"settings.language","Dil:"); A(code,"settings.save","Kaydet"); A(code,"settings.cancel","İptal"); A(code,"settings.browse","Gözat..."); A(code,"settings.test","Test");
+                }
+            }
+            _extra = d;
+            return _extra;
+        }
+
         public static string T(string lang, string key)
         {
-            Dictionary<string, string> dict = string.Equals(lang, "ru", StringComparison.OrdinalIgnoreCase) ? Ru : En;
-            string value;
-            if (dict.TryGetValue(key, out value)) return value;
-            if (En.TryGetValue(key, out value)) return value;
-            return key;
+            if (string.IsNullOrEmpty(lang)) lang = "en";
+            if (string.Equals(lang, "ru", StringComparison.OrdinalIgnoreCase))
+            {
+                string value;
+                if (Ru.TryGetValue(key, out value)) return value;
+                if (En.TryGetValue(key, out value)) return value;
+                return key;
+            }
+            if (!string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase))
+            {
+                Dictionary<string, Dictionary<string, string>> extra = GetExtra();
+                Dictionary<string, string> dict;
+                if (extra.TryGetValue(lang, out dict))
+                {
+                    string v;
+                    if (dict.TryGetValue(key, out v)) return v;
+                }
+                // fallback to English
+                string en;
+                if (En.TryGetValue(key, out en)) return en;
+                return key;
+            }
+            {
+                string value;
+                if (En.TryGetValue(key, out value)) return value;
+                return key;
+            }
         }
     }
 }

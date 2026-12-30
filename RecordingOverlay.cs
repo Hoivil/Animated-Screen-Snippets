@@ -1227,8 +1227,26 @@ namespace AnimatedScreenSnippets
             bool hover = (!disabled && _hoverButton == btn);
             bool pressed = (!disabled && _pressedButton == btn);
             int alpha = disabled ? 90 : (hover ? 245 : 200);
-            Color bg = disabled ? Color.FromArgb(alpha, 20, 20, 20) : (hover ? Color.FromArgb(alpha, 70, 70, 70) : Color.FromArgb(alpha, 20, 20, 20));
-            Color border = Color.FromArgb(disabled ? 60 : (hover ? 255 : 140), 255, 255, 255);
+
+            Color baseBg = Color.FromArgb(20, 20, 20);
+            Color hoverBg = Color.FromArgb(70, 70, 70);
+            Color borderColor = Color.FromArgb(255, 255, 255);
+
+            if (btn == OverlayButton.StopSave && _mode == RecordingOverlayMode.Recording)
+            {
+                baseBg = Color.FromArgb(35, 120, 55);
+                hoverBg = Color.FromArgb(50, 155, 70);
+                borderColor = Color.FromArgb(170, 255, 190);
+            }
+            else if (btn == OverlayButton.Discard)
+            {
+                baseBg = Color.FromArgb(135, 40, 40);
+                hoverBg = Color.FromArgb(170, 55, 55);
+                borderColor = Color.FromArgb(255, 170, 170);
+            }
+
+            Color bg = disabled ? Color.FromArgb(alpha, 20, 20, 20) : (hover ? Color.FromArgb(alpha, hoverBg.R, hoverBg.G, hoverBg.B) : Color.FromArgb(alpha, baseBg.R, baseBg.G, baseBg.B));
+            Color border = Color.FromArgb(disabled ? 60 : (hover ? 255 : 140), borderColor.R, borderColor.G, borderColor.B);
 
             using (GraphicsPath path = RoundedRect(new Rectangle(r.X, r.Y, r.Width, r.Height), 5))
             using (SolidBrush b = new SolidBrush(bg))

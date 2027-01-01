@@ -9,7 +9,8 @@ namespace AnimatedScreenSnippets
     internal enum RecordingOverlayMode
     {
         Recording,
-        IdleEdit
+        IdleEdit,
+        PendingStart
     }
 
     internal enum OverlayButton
@@ -170,6 +171,12 @@ namespace AnimatedScreenSnippets
             Invalidate();
         }
 
+
+        public void SetModePendingStart()
+        {
+            _mode = RecordingOverlayMode.PendingStart;
+            try { if (_border != null && !_border.IsDisposed) _border.SetMode(RecordingOverlayMode.PendingStart); } catch { }
+        }
         public void SetHotkeyText(string hotkeyText)
         {
             _hotkeyText = hotkeyText ?? _hotkeyText;
@@ -733,14 +740,14 @@ namespace AnimatedScreenSnippets
             if (GetButtonRect(OverlayButton.StopSave).Contains(p)) return OverlayButton.StopSave;
             if (GetButtonRect(OverlayButton.Settings).Contains(p)) return OverlayButton.Settings;
             if (GetButtonRect(OverlayButton.Redraw).Contains(p)) return OverlayButton.Redraw;
-            if (GetButtonRect(OverlayButton.Discard).Contains(p) && _mode == RecordingOverlayMode.Recording) return OverlayButton.Discard;
+            if (GetButtonRect(OverlayButton.Discard).Contains(p) && (_mode == RecordingOverlayMode.Recording || _mode == RecordingOverlayMode.PendingStart)) return OverlayButton.Discard;
             if (GetButtonRect(OverlayButton.Close).Contains(p)) return OverlayButton.Close;
             return OverlayButton.None;
         }
 
         private bool IsDisabledButtonAt(Point p)
         {
-            return _mode != RecordingOverlayMode.Recording && GetButtonRect(OverlayButton.Discard).Contains(p);
+            return !(_mode == RecordingOverlayMode.Recording || _mode == RecordingOverlayMode.PendingStart) && GetButtonRect(OverlayButton.Discard).Contains(p);
         }
 
         private int HitTestResizeHandle(Point p)
@@ -1129,15 +1136,16 @@ namespace AnimatedScreenSnippets
 
             if (!demonMode && !idle)
             {
-                string label = "REC";
+                bool pending = (_mode == RecordingOverlayMode.PendingStart);
+                string label = pending ? "WAIT" : "REC";
                 string dimLabel = _recordRectScreen.Width.ToString() + " x " + _recordRectScreen.Height.ToString();
                 using (Font f = new Font("Segoe UI", 8, FontStyle.Bold))
                 using (Font dimFont = new Font("Segoe UI", 7, FontStyle.Regular))
-                using (SolidBrush bg = new SolidBrush(Color.FromArgb(210, 180, 30, 30)))
+                using (SolidBrush bg = new SolidBrush(pending ? Color.FromArgb(220, 210, 120, 20) : Color.FromArgb(210, 180, 30, 30)))
                 using (SolidBrush fg = new SolidBrush(Color.White))
                 using (SolidBrush dimFg = new SolidBrush(Color.FromArgb(220, 255, 220, 220)))
-                using (SolidBrush dotBrush = new SolidBrush(Color.FromArgb(_blinkOn ? 255 : 60, 255, 255, 255)))
-                using (Pen badgeBorder = new Pen(Color.FromArgb(160, 255, 120, 120), 1))
+                using (SolidBrush dotBrush = new SolidBrush(pending ? Color.FromArgb(220, 255, 245, 200) : Color.FromArgb(_blinkOn ? 255 : 60, 255, 255, 255)))
+                using (Pen badgeBorder = new Pen(pending ? Color.FromArgb(180, 255, 210, 120) : Color.FromArgb(160, 255, 120, 120), 1))
                 {
                     SizeF sz = g.MeasureString(label, f);
                     SizeF dimSz = g.MeasureString(dimLabel, dimFont);
@@ -1223,7 +1231,7 @@ namespace AnimatedScreenSnippets
         {
             Rectangle r = GetButtonRect(btn);
             if (r.IsEmpty) return;
-            bool disabled = (btn == OverlayButton.Discard && _mode != RecordingOverlayMode.Recording);
+            bool disabled = (btn == OverlayButton.Discard && !(_mode == RecordingOverlayMode.Recording || _mode == RecordingOverlayMode.PendingStart));
             bool hover = (!disabled && _hoverButton == btn);
             bool pressed = (!disabled && _pressedButton == btn);
             int alpha = disabled ? 90 : (hover ? 245 : 200);
@@ -1237,6 +1245,12 @@ namespace AnimatedScreenSnippets
                 baseBg = Color.FromArgb(35, 120, 55);
                 hoverBg = Color.FromArgb(50, 155, 70);
                 borderColor = Color.FromArgb(170, 255, 190);
+            }
+            else if (btn == OverlayButton.StopSave && _mode == RecordingOverlayMode.PendingStart)
+            {
+                baseBg = Color.FromArgb(170, 100, 20);
+                hoverBg = Color.FromArgb(200, 130, 35);
+                borderColor = Color.FromArgb(255, 210, 140);
             }
             else if (btn == OverlayButton.Discard)
             {
@@ -1408,6 +1422,8 @@ namespace AnimatedScreenSnippets
 
         private Color GetFrameAccentColor()
         {
+            if (_mode == RecordingOverlayMode.PendingStart)
+                return Color.FromArgb(245, 255, 160, 40);
             if (_recordRectScreen.Width == 666 && _recordRectScreen.Height == 666)
                 return Color.FromArgb(245, 255, 40, 40);
             if ((_recordRectScreen.Width == 420 && _recordRectScreen.Height == 420) || (_recordRectScreen.Width == 228 && _recordRectScreen.Height == 228))

@@ -30,12 +30,13 @@ namespace AnimatedScreenSnippets
         public bool ShowClickEffects { get; set; }
         public bool KeepFrameAfterRecording { get; set; }
         public bool AutoStartRecordingAfterSelection { get; set; }
-        public string OutputFormat { get; set; } // gif, webp, avif, webm, avi
+        public string OutputFormat { get; set; } // gif, webp, avif, webm, mp4, avi
         public string FfmpegPath { get; set; }
         public string VideoQuality { get; set; } // Low, Medium, High (for non-GIF)
         public double PlaybackSpeed { get; set; } // 0.25..4.0
         public bool CaptureAudioWebm { get; set; }
         public bool CaptureAudioAvi { get; set; }
+        public bool CaptureAudioMp4 { get; set; }
         public bool ShowKeystrokes { get; set; }
         public string KeystrokePosition { get; set; } // TopLeft, TopRight, BottomLeft, BottomRight
         public string ClickColorLeft { get; set; }
@@ -71,6 +72,8 @@ namespace AnimatedScreenSnippets
             PlaybackSpeed = 1.0;
             CaptureAudioWebm = true;
             CaptureAudioAvi = true;
+            CaptureAudioMp4 = true;
+            CaptureAudioMp4 = true;
             ShowKeystrokes = false;
             KeystrokePosition = "TopLeft";
             ClickColorLeft = "0,255,70";
@@ -191,6 +194,10 @@ namespace AnimatedScreenSnippets
                         s.CaptureAudioWebm = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                     else if (string.Equals(key, "CaptureAudioAvi", StringComparison.OrdinalIgnoreCase))
                         s.CaptureAudioAvi = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (string.Equals(key, "CaptureAudioMp4", StringComparison.OrdinalIgnoreCase))
+                        s.CaptureAudioMp4 = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (string.Equals(key, "CaptureAudioMp4", StringComparison.OrdinalIgnoreCase))
+                        s.CaptureAudioMp4 = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                     else if (string.Equals(key, "ShowKeystrokes", StringComparison.OrdinalIgnoreCase))
                         s.ShowKeystrokes = string.Equals(val, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
                     else if (string.Equals(key, "KeystrokePosition", StringComparison.OrdinalIgnoreCase))
@@ -222,7 +229,7 @@ namespace AnimatedScreenSnippets
         public static string NormalizeOutputFormat(string value)
         {
             string v = (value ?? "gif").Trim().ToLowerInvariant();
-            if (v == "gif" || v == "webp" || v == "avif" || v == "webm" || v == "avi") return v;
+            if (v == "gif" || v == "webp" || v == "avif" || v == "webm" || v == "mp4" || v == "avi") return v;
             return "gif";
         }
 
@@ -233,6 +240,7 @@ namespace AnimatedScreenSnippets
                 case "webp": return "Animated WebP (.webp)";
                 case "avif": return "AVIF (.avif)";
                 case "webm": return "WebM (.webm)";
+                case "mp4": return "MP4 (.mp4)";
                 case "avi": return "AVI (.avi)";
                 default: return "GIF (.gif)";
             }
@@ -245,6 +253,7 @@ namespace AnimatedScreenSnippets
                 case "webp": return ".webp";
                 case "avif": return ".avif";
                 case "webm": return ".webm";
+                case "mp4": return ".mp4";
                 case "avi": return ".avi";
                 default: return ".gif";
             }
@@ -323,6 +332,8 @@ namespace AnimatedScreenSnippets
             sb.AppendLine("VideoQuality=" + NormalizeVideoQuality(VideoQuality));
             sb.AppendLine("CaptureAudioWebm=" + (CaptureAudioWebm ? "1" : "0"));
             sb.AppendLine("CaptureAudioAvi=" + (CaptureAudioAvi ? "1" : "0"));
+                sb.AppendLine("CaptureAudioMp4=" + (CaptureAudioMp4 ? "1" : "0"));
+                sb.AppendLine("CaptureAudioMp4=" + (CaptureAudioMp4 ? "1" : "0"));
                 sb.AppendLine("ShowKeystrokes=" + (ShowKeystrokes ? "1" : "0"));
                 sb.AppendLine("KeystrokePosition=" + (KeystrokePosition ?? "TopLeft"));
                 sb.AppendLine("ClickColorLeft=" + (ClickColorLeft ?? "0,255,70"));

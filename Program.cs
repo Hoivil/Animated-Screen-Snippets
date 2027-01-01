@@ -65,7 +65,7 @@ namespace AnimatedScreenSnippets
         private SelectionOverlay _overlay;
         private Recorder _recorder;
         private RecordingOverlay _recordingOverlay;
-        private System.Diagnostics.Process _audioCaptureProcess;
+        private WasapiLoopbackRecorder _audioRecorder;
         private string _audioCapturePath;
         private KeyboardHook _recordingHook;
         private KeyboardHook _idleHook;
@@ -507,13 +507,9 @@ namespace AnimatedScreenSnippets
                 {
                     EnsureRecordingOverlay(_recorder.Bounds);
                     _recordingOverlay.MoveTo(_recorder.Bounds);
-                    _recordingOverlay.SetModeRecording();
                     _recordingOverlay.SetHotkeyText(_settings.HotkeyText());
                     _recordingOverlay.SetFrameHotkey(_settings.FrameHotkeyModifiers, _settings.FrameHotkeyKey, _settings.FrameHotkeyEnabled);
                     _recordingOverlay.SetMoveModifierText(_settings.MoveFrameModifier);
-                    // Click indicators: show in GIF only (live preview disabled to avoid overlay artifacts).
-                    // _recordingOverlay.SetClickEffectColors(_settings.GetClickColor(0), _settings.GetClickColor(1), _settings.GetClickColor(2));
-                    // _recordingOverlay.SetShowClickEffects(_settings.ShowClickEffects && _settings.CaptureCursor);
                 }
                 catch
                 {
@@ -523,15 +519,48 @@ namespace AnimatedScreenSnippets
                 // Close selection overlay after recording overlay is shown to avoid a visible "bright flash" gap.
                 try { if (previousSelectionOverlay != null) previousSelectionOverlay.Dispose(); } catch { }
 
-                _recorder.Start();
-                StartAudioCaptureIfNeeded();
-                StopIdleHook();
-                StartRecordingHook();
-                PlayNotify();
+                bool doBeep = (_settings != null && !string.IsNullOrEmpty(_settings.NotificationSound) &&
+                    !string.Equals(_settings.NotificationSound, "None", StringComparison.OrdinalIgnoreCase));
 
-                _startItem.Enabled = false;
-                _stopItem.Enabled = true;
-                RefreshUiText();
+                Action startNow = () =>
+                {
+                    try
+                    {
+                        if (_recorder == null) return;
+                        try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) _recordingOverlay.SetModeRecording(); } catch { }
+                        _recorder.Start();
+                        StartAudioCaptureIfNeeded();
+                        StopIdleHook();
+                        StartRecordingHook();
+                        _startItem.Enabled = false;
+                        _stopItem.Enabled = true;
+                        RefreshUiText();
+                    }
+                    catch (Exception ex2)
+                    {
+                        try { ShowBalloon("Recording failed", ex2.Message, null); } catch { }
+                    }
+                };
+
+                if (doBeep)
+                {
+                    try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) _recordingOverlay.SetModePendingStart(); } catch { }
+                    PlayNotify();
+                    System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+                    t.Interval = 250;
+                    t.Tick += (ss, ee) =>
+                    {
+                        try { t.Stop(); t.Dispose(); } catch { }
+                        if (_recorder == null) return;
+                        startNow();
+                    };
+                    t.Start();
+                }
+                else
+                {
+                    try { if (_recordingOverlay != null && !_recordingOverlay.IsDisposed) _recordingOverlay.SetModeRecording(); } catch { }
+                    startNow();
+                }
             }
             catch (Exception ex)
             {
@@ -781,6 +810,8 @@ namespace AnimatedScreenSnippets
             string fmt = AppSettings.NormalizeOutputFormat(_settings.OutputFormat);
             if (fmt == "webm") return _settings.CaptureAudioWebm;
             if (fmt == "avi") return _settings.CaptureAudioAvi;
+            if (fmt == "mp4") return _settings.CaptureAudioMp4;
+            if (fmt == "mp4") return _settings.CaptureAudioMp4;
             return false;
         }
 
@@ -791,10 +822,7 @@ namespace AnimatedScreenSnippets
             if (!ShouldCaptureAudioForCurrentFormat()) return;
 
             string fmt = AppSettings.NormalizeOutputFormat(_settings.OutputFormat);
-            if (fmt != "webm" && fmt != "avi") return;
-
-            string ffmpeg = SettingsForm.ResolveFfmpegPath(_settings.FfmpegPath);
-            if (string.IsNullOrEmpty(ffmpeg) || !File.Exists(ffmpeg)) return;
+            if (fmt != "webm" && fmt != "avi" && fmt != "mp4") return;
 
             try
             {
@@ -802,27 +830,34 @@ namespace AnimatedScreenSnippets
                 Directory.CreateDirectory(dir);
                 _audioCapturePath = Path.Combine(dir, "audio_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".wav");
 
-                // Best-effort system audio capture via WASAPI default device.
-                // If device/capture fails, we still keep video.
-                ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = ffmpeg;
-                psi.Arguments = "-y -hide_banner -loglevel error -f wasapi -i default -ac 2 -ar 44100 -c:a pcm_s16le " + Quote(_audioCapturePath);
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                psi.RedirectStandardInput = true;
-                psi.RedirectStandardError = true;
-                psi.RedirectStandardOutput = true;
-
-                _audioCaptureProcess = new System.Diagnostics.Process();
-                _audioCaptureProcess.StartInfo = psi;
-                _audioCaptureProcess.Start();
-                _audioCaptureProcess.BeginErrorReadLine();
-                _audioCaptureProcess.BeginOutputReadLine();
+                string path = _audioCapturePath;
+                System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    try
+                    {
+                        WasapiLoopbackRecorder rec = new WasapiLoopbackRecorder();
+                        rec.Start(path);
+                        if (string.Equals(_audioCapturePath, path, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _audioRecorder = rec;
+                        }
+                        else
+                        {
+                            try { rec.Stop(); rec.Dispose(); } catch { }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        try { if (string.Equals(_audioCapturePath, path, StringComparison.OrdinalIgnoreCase)) _audioCapturePath = null; } catch { }
+                        try { ShowBalloon("Audio capture unavailable", "System audio capture failed: " + ex.Message, null); } catch { }
+                    }
+                });
             }
-            catch
+            catch (Exception ex)
             {
                 try { StopAudioCapture(); } catch { }
                 _audioCapturePath = null;
+                try { ShowBalloon("Audio capture unavailable", "System audio capture failed: " + ex.Message, null); } catch { }
             }
         }
 
@@ -830,28 +865,21 @@ namespace AnimatedScreenSnippets
         {
             try
             {
-                if (_audioCaptureProcess != null && !_audioCaptureProcess.HasExited)
+                // Recorder may be starting on a background thread (delayed to avoid capturing the start beep).
+                for (int i = 0; i < 10 && _audioRecorder == null && !string.IsNullOrEmpty(_audioCapturePath); i++)
                 {
-                    try
-                    {
-                        // Ask ffmpeg to finalize file
-                        _audioCaptureProcess.StandardInput.WriteLine("q");
-                        _audioCaptureProcess.StandardInput.Flush();
-                    }
-                    catch { }
-
-                    if (!_audioCaptureProcess.WaitForExit(3000))
-                    {
-                        try { _audioCaptureProcess.Kill(); } catch { }
-                        try { _audioCaptureProcess.WaitForExit(2000); } catch { }
-                    }
+                    System.Threading.Thread.Sleep(30);
+                }
+                if (_audioRecorder != null)
+                {
+                    try { _audioRecorder.Stop(); } catch { }
+                    try { _audioRecorder.Dispose(); } catch { }
                 }
             }
             catch { }
             finally
             {
-                try { if (_audioCaptureProcess != null) _audioCaptureProcess.Dispose(); } catch { }
-                _audioCaptureProcess = null;
+                _audioRecorder = null;
             }
         }
 
@@ -896,6 +924,7 @@ namespace AnimatedScreenSnippets
             try
             {
                 rec.Stop();
+                StopAudioCapture();
                 PlayNotify();
 
                 string outDir = _settings.ResolveOutputFolder();
@@ -922,8 +951,8 @@ namespace AnimatedScreenSnippets
                         MessageBox.Show(
                             "Can't save as " + fmt.ToUpperInvariant() + " because FFmpeg was not found.\n\n" +
                             "Fix:\n" +
-                            "• Open Settings → Advanced → set FFmpeg path (or click Get FFmpeg...)\n" +
-                            "• Or switch Format back to GIF",
+                            "тАв Open Settings тЖТ Advanced тЖТ set FFmpeg path (or click Get FFmpeg...)\n" +
+                            "тАв Or switch Format back to GIF",
                             "AnimatedScreenSnippets - FFmpeg required",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Warning);
@@ -934,7 +963,7 @@ namespace AnimatedScreenSnippets
                     var times = rec.GetFrameTimesMsCopy();
                     StopAudioCapture();
                     string audioPath = _audioCapturePath;
-                    bool hasAudio = (fmt == "webm" || fmt == "avi") && !string.IsNullOrEmpty(audioPath) && File.Exists(audioPath) && new FileInfo(audioPath).Length > 1024;
+                    bool hasAudio = (fmt == "webm" || fmt == "avi" || fmt == "mp4") && !string.IsNullOrEmpty(audioPath) && File.Exists(audioPath) && new FileInfo(audioPath).Length > 1024;
                     try
                     {
                         VideoExporter.ExportWithFfmpeg(ffmpeg, frames, times, path, fmt, _settings.VideoQuality, _settings.Fps, hasAudio ? audioPath : null, _settings.PlaybackSpeed);
@@ -950,7 +979,7 @@ namespace AnimatedScreenSnippets
                 string savedPath = path;
                 string fmtUpper = (fmt ?? "gif").ToUpperInvariant();
                 string savedTitle = string.Equals(_settings.Language, "ru", StringComparison.OrdinalIgnoreCase)
-                    ? (fmtUpper + " сохранён")
+                    ? (fmtUpper + " ╤Б╨╛╤Е╤А╨░╨╜╤С╨╜")
                     : (fmtUpper + " saved");
                 ShowBalloon(savedTitle, path, () =>
                 {
@@ -966,7 +995,7 @@ namespace AnimatedScreenSnippets
                 string fmtUpperErr = (fmt ?? "gif").ToUpperInvariant();
                 string errTitle = "AnimatedScreenSnippets";
                 string errMsg = string.Equals(_settings.Language, "ru", StringComparison.OrdinalIgnoreCase)
-                    ? ("Не удалось сохранить " + fmtUpperErr + ": " + ex.Message)
+                    ? ("╨Э╨╡ ╤Г╨┤╨░╨╗╨╛╤Б╤М ╤Б╨╛╤Е╤А╨░╨╜╨╕╤В╤М " + fmtUpperErr + ": " + ex.Message)
                     : ("Could not save " + fmtUpperErr + ": " + ex.Message);
                 MessageBox.Show(errMsg, errTitle,
                     MessageBoxButtons.OK, MessageBoxIcon.Error);

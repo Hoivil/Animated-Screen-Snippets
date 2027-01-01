@@ -154,6 +154,12 @@ namespace AnimatedScreenSnippets
             base.OnHandleCreated(e);
             try { ApplyDarkTitleBar(IsWindowsDarkMode()); } catch { }
         }
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            try { FitToContent(); } catch { }
+        }
+
         private void LayoutSections()
         {
             if (_sectionsHost == null) return;
@@ -184,10 +190,21 @@ namespace AnimatedScreenSnippets
                 }
                 int wanted = _sectionsHost.Top + content + 100; // room for status/buttons
                 int minH = 380;
-                int maxH = Screen.FromControl(this).WorkingArea.Height - 40;
+                Rectangle wa = Screen.FromControl(this).WorkingArea;
+                int maxH = wa.Height - 20;
                 if (maxH < minH) maxH = minH;
                 int targetH = Math.Max(minH, Math.Min(wanted, maxH));
                 this.ClientSize = new Size(this.ClientSize.Width, targetH);
+
+                // Keep the whole window visible (expanding sections can push it off-screen).
+                int x = this.Left;
+                int y = this.Top;
+                if (this.Height > wa.Height) y = wa.Top;
+                if (this.Right > wa.Right) x = wa.Right - this.Width;
+                if (this.Bottom > wa.Bottom) y = wa.Bottom - this.Height;
+                if (x < wa.Left) x = wa.Left;
+                if (y < wa.Top) y = wa.Top;
+                if (x != this.Left || y != this.Top) this.Location = new Point(x, y);
             }
             catch { }
         }
@@ -292,6 +309,7 @@ private TextBox _outputBox;
             _formatBox.Items.Add("Animated WebP (.webp)");
             _formatBox.Items.Add("AVIF (.avif)");
             _formatBox.Items.Add("WebM (.webm)");
+            _formatBox.Items.Add("MP4 (.mp4)");
             _formatBox.Items.Add("AVI (.avi)");
             SelectOutputFormat(_settings.OutputFormat);
             _lastFormat = AppSettings.NormalizeOutputFormat(_settings.OutputFormat);
@@ -1256,7 +1274,8 @@ private Control FindButtonByTextStarts(params string[] texts)
                 case "webp": _formatBox.SelectedIndex = 1; break;
                 case "avif": _formatBox.SelectedIndex = 2; break;
                 case "webm": _formatBox.SelectedIndex = 3; break;
-                case "avi": _formatBox.SelectedIndex = 4; break;
+                case "mp4": _formatBox.SelectedIndex = 4; break;
+                case "avi": _formatBox.SelectedIndex = 5; break;
                 default: _formatBox.SelectedIndex = 0; break;
             }
         }
@@ -1268,6 +1287,7 @@ private Control FindButtonByTextStarts(params string[] texts)
             if (s.IndexOf("WebP", StringComparison.OrdinalIgnoreCase) >= 0) return "webp";
             if (s.IndexOf("AVIF", StringComparison.OrdinalIgnoreCase) >= 0) return "avif";
             if (s.IndexOf("WebM", StringComparison.OrdinalIgnoreCase) >= 0) return "webm";
+            if (s.IndexOf("MP4", StringComparison.OrdinalIgnoreCase) >= 0) return "mp4";
             if (s.IndexOf("AVI", StringComparison.OrdinalIgnoreCase) >= 0) return "avi";
             return "gif";
         }
@@ -1318,6 +1338,7 @@ private Control FindButtonByTextStarts(params string[] texts)
                 if (_captureAudioBox != null)
                 {
                     if (_lastFormat == "webm") _settings.CaptureAudioWebm = _captureAudioBox.Checked;
+                    if (_lastFormat == "mp4") _settings.CaptureAudioMp4 = _captureAudioBox.Checked;
                     if (_lastFormat == "avi") _settings.CaptureAudioAvi = _captureAudioBox.Checked;
                 }
                 if (!AppSettings.IsGifFormat(fmt))
@@ -1358,7 +1379,7 @@ private Control FindButtonByTextStarts(params string[] texts)
         {
             string fmt = ReadOutputFormat();
             bool isGif = AppSettings.IsGifFormat(fmt);
-            bool isWebmOrAvi = (fmt == "webm" || fmt == "avi");
+            bool isWebmOrAvi = (fmt == "webm" || fmt == "avi" || fmt == "mp4");
             if (_formatHintLabel != null) _formatHintLabel.Text = GetFormatHintText(fmt);
 
             if (_lblVideoQuality != null) _lblVideoQuality.Visible = !isGif;
@@ -1370,6 +1391,7 @@ private Control FindButtonByTextStarts(params string[] texts)
                 {
                     // default on per format
                     if (fmt == "webm") _captureAudioBox.Checked = _settings.CaptureAudioWebm;
+                    if (fmt == "mp4") _captureAudioBox.Checked = _settings.CaptureAudioMp4;
                     if (fmt == "avi") _captureAudioBox.Checked = _settings.CaptureAudioAvi;
                 }
             }
@@ -1632,7 +1654,7 @@ private Control FindButtonByTextStarts(params string[] texts)
             P("FFmpeg (optional):","FFmpeg (необязательно):");
             P("Browse...","Обзор...");
             P("Download FFmpeg","Скачать FFmpeg");
-            P("Path to ffmpeg.exe. Needed only for WebP/AVIF/WebM/AVI (GIF works without it).","Путь к ffmpeg.exe. Нужен только для WebP/AVIF/WebM/AVI (GIF работает без него).");
+            P("Path to ffmpeg.exe. Needed only for WebP/AVIF/WebM/MP4/AVI (GIF works without it).","Путь к ffmpeg.exe. Нужен только для WebP/AVIF/WebM/AVI (GIF работает без него).");
             P("Quality preset:","Пресет качества:");
             P("Applies FPS/scale/colors/encoder (or video quality).","Применяет FPS/масштаб/цвета/кодировщик (или качество видео).");
             P("Keep frame after recording","Оставлять рамку после записи");
@@ -1646,11 +1668,11 @@ private Control FindButtonByTextStarts(params string[] texts)
             P("GIF colors:","Цвета GIF:");
             P("Encoder:","Кодировщик:");
             P("GIF palette:","Палитра GIF:");
-            P("Video quality (WebP/AVIF/WebM/AVI):","Качество видео (WebP/AVIF/WebM/AVI):");
+            P("Video quality (WebP/AVIF/WebM/MP4/AVI):","Качество видео (WebP/AVIF/WebM/AVI):");
             P("Higher = better quality and larger file.","Выше = лучше качество и больше файл.");
             P("FFmpeg path","Путь к FFmpeg");
-            P("Capture audio (WebM/AVI)","Записывать звук (WebM/AVI)");
-            P("Uses default Windows playback device (WASAPI loopback). WebM/AVI only.","Использует устройство воспроизведения Windows по умолчанию (WASAPI loopback). Только WebM/AVI.");
+            P("Capture audio (WebM/MP4/AVI)","Записывать звук (WebM/AVI)");
+            P("Uses default Windows playback device (WASAPI loopback). WebM/MP4/AVI only.","Использует устройство воспроизведения Windows по умолчанию (WASAPI loopback). Только WebM/AVI.");
             P("Show frame while recording","Показывать рамку во время записи");
             P("Capture mouse cursor","Записывать курсор мыши");
             P("Record mouse cursor","Записывать курсор мыши");
@@ -1755,7 +1777,7 @@ private Control FindButtonByTextStarts(params string[] texts)
                 return "FFmpeg found: " + resolved;
             if (!string.IsNullOrEmpty((path ?? "").Trim()))
                 return "FFmpeg not found at specified path. Use Browse... or Get FFmpeg...";
-            return "FFmpeg needed for WebP/AVIF/WebM/AVI. Use Get FFmpeg... or set path.";
+            return "FFmpeg needed for WebP/AVIF/WebM/MP4/AVI. Use Get FFmpeg... or set path.";
         }
 
         public static string ResolveFfmpegPath(string configuredPath)
@@ -2145,6 +2167,7 @@ private Control FindButtonByTextStarts(params string[] texts)
             _settings.VideoQuality = ReadVideoQuality();
             _settings.FfmpegPath = _ffmpegPathBox != null ? (_ffmpegPathBox.Text ?? "").Trim() : (_settings.FfmpegPath ?? "");
             if (_settings.OutputFormat == "webm" && _captureAudioBox != null) _settings.CaptureAudioWebm = _captureAudioBox.Checked;
+            if (_settings.OutputFormat == "mp4" && _captureAudioBox != null) _settings.CaptureAudioMp4 = _captureAudioBox.Checked;
             if (_settings.OutputFormat == "avi" && _captureAudioBox != null) _settings.CaptureAudioAvi = _captureAudioBox.Checked;
             _settings.KeepFrameAfterRecording = _keepFrameBox.Checked;
             _settings.AutoStartRecordingAfterSelection = (_autoStartAfterSelectionBox != null && _autoStartAfterSelectionBox.Checked);

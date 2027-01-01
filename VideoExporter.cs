@@ -171,6 +171,14 @@ namespace AnimatedScreenSnippets
                 string audio = hasAudio ? " -map 0:v:0 -map 1:a:0 -c:a libopus -b:a 128k" + audioSpeedFilter + " -shortest" : " -an";
                 return input + audioIn + " " + vf + " -c:v libvpx-vp9 -crf " + crf + " -b:v " + b + " -pix_fmt yuv420p" + audio + " " + Q(outputPath);
             }
+            if (fmt == "mp4")
+            {
+                // H.264 + AAC (widely compatible). +faststart for streaming.
+                int crf = q == "low" ? 30 : (q == "high" ? 20 : 24);
+                string preset = q == "high" ? "medium" : "veryfast";
+                string audio = hasAudio ? " -map 0:v:0 -map 1:a:0 -c:a aac -b:a 160k" + audioSpeedFilter + " -shortest" : " -an";
+                return input + audioIn + " " + vf + " -c:v libx264 -preset " + preset + " -crf " + crf + " -pix_fmt yuv420p -movflags +faststart" + audio + " " + Q(outputPath);
+            }
             if (fmt == "avi")
             {
                 int qv = q == "low" ? 8 : (q == "high" ? 2 : 4);
